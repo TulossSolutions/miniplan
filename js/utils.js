@@ -212,3 +212,21 @@ export async function decodeStateFromHash(hash) {
   }
   return decodeBase64Utf8(payload);
 }
+
+// =========================================================================
+// UMAMI ANALYTICS HELPER (Privacy-safe, non-blocking)
+// =========================================================================
+export function trackEvent(name, data) {
+  try {
+    if (typeof window === 'undefined' || !window.umami || typeof window.umami.track !== 'function') {
+      return;
+    }
+    if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+      window.umami.track(name, data);
+    } else {
+      window.umami.track(name);
+    }
+  } catch (e) {
+    // Ignore analytics failures (adblockers, offline, restricted contexts)
+  }
+}

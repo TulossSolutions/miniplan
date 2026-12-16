@@ -1,6 +1,6 @@
 import { LAYOUT } from './constants.js';
 import { getState, normalizeState, pushUndo, setState, validateState } from './state.js';
-import { encodeStateForHash } from './utils.js';
+import { encodeStateForHash, trackEvent } from './utils.js';
 
 export function getSafeFilename(ext) {
   const state = getState();
@@ -140,6 +140,7 @@ export function exportJson(showToast) {
   const state = getState();
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   triggerDownload(blob, getSafeFilename('json'));
+  trackEvent('export_json');
   if (showToast) showToast('Exported JSON file');
 }
 
@@ -147,6 +148,7 @@ export function exportSvg(showToast) {
   const svgStr = buildStandaloneSvgString();
   const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
   triggerDownload(blob, getSafeFilename('svg'));
+  trackEvent('export_svg');
   if (showToast) showToast('Exported editable SVG');
 }
 
@@ -178,6 +180,7 @@ export function exportPng(showToast) {
       const buf = await blob.arrayBuffer();
       const embeddedBuf = injectPngTextChunk(buf, 'MiniPlanData', JSON.stringify(state));
       triggerDownload(new Blob([embeddedBuf], { type: 'image/png' }), getSafeFilename('png'));
+      trackEvent('export_png');
       if (showToast) showToast('Exported 2x editable PNG');
     }, 'image/png');
   };
@@ -203,6 +206,7 @@ export async function copyShareLink(showToast) {
       document.execCommand('copy');
       temp.remove();
     }
+    trackEvent('share_link_copied', { compressed: hash.startsWith('#data=z.') });
     if (showToast) showToast('Shareable URL copied to clipboard');
   } catch (e) {
     if (showToast) showToast('Could not copy share link', true);
@@ -213,9 +217,12 @@ export async function handleImportedFile(file, { onUpdated, showToast }) {
   const name = file.name.toLowerCase();
   try {
     let jsonText = null;
+    let format = null;
     if (name.endsWith('.json')) {
+      format = 'json';
       jsonText = await file.text();
     } else if (name.endsWith('.svg')) {
+      format = 'svg';
       const svgText = await file.text();
       const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
       const meta = doc.getElementById('miniplan-data');
@@ -223,6 +230,7 @@ export async function handleImportedFile(file, { onUpdated, showToast }) {
         jsonText = meta.textContent;
       }
     } else if (name.endsWith('.png')) {
+      format = 'png';
       const buf = await file.arrayBuffer();
       jsonText = extractPngTextChunk(buf, 'MiniPlanData');
     }
@@ -241,6 +249,7 @@ export async function handleImportedFile(file, { onUpdated, showToast }) {
     pushUndo();
     setState(normalizeState(parsed));
     if (onUpdated) onUpdated();
+    if (format) trackEvent('file_imported', { format });
     if (showToast) showToast(`Restored roadmap from ${file.name}`);
   } catch (err) {
     console.error(err);

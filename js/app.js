@@ -17,7 +17,7 @@ import {
   toggleLocale,
   wouldCreateCycle
 } from './state.js';
-import { addDays, addDuration, diffDays, escapeXml, formatDate, parseDate, sanitizeColor, stepByInterval } from './utils.js';
+import { addDays, addDuration, diffDays, escapeXml, formatDate, parseDate, sanitizeColor, stepByInterval, trackEvent } from './utils.js';
 
 function updateUndoButton() {
   document.getElementById('btn-undo').disabled = !canUndo();
@@ -269,7 +269,8 @@ svgEl.addEventListener('pointerdown', (e) => {
     origRow,
     excludeIds: getAutoShiftDescendants(taskId),
     snapshotBefore: cloneState(state),
-    moved: false
+    moved: false,
+    didSnap: false
   };
 });
 
@@ -318,6 +319,9 @@ svgEl.addEventListener('pointermove', (e) => {
 
   task.start = snapped.start;
   task.end = snapped.end;
+  if (snapped.snapGuideX !== null) {
+    dragCtx.didSnap = true;
+  }
 
   if (dragCtx.mode === 'move') {
     const startDelta = diffDays(dragCtx.origStart, task.start);
@@ -397,6 +401,12 @@ function finishPointerDrag() {
       }
     }
     saveState();
+    trackEvent('item_dragged', {
+      mode: ctx.mode,
+      type: task?.type || 'task',
+      snapped: Boolean(ctx.didSnap),
+      changedTeam: Boolean(task && task.teamId !== ctx.origTeamId)
+    });
   } else {
     openTaskModal(ctx.taskId);
   }
@@ -742,6 +752,7 @@ taskForm.addEventListener('submit', (e) => {
     pushUndo();
     const autoNum = document.getElementById('rep-autonumber').checked;
     const chain = document.getElementById('rep-chain').checked;
+    const mode = document.querySelector('input[name="repeat-mode"]:checked').value;
     const seriesId = 'series_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
     let prevId = predecessorId;
 
@@ -762,6 +773,7 @@ taskForm.addEventListener('submit', (e) => {
       });
       prevId = occId;
     });
+    trackEvent('series_created', { mode, count: occurrences.length, chained: chain });
     showToast(`Created ${occurrences.length} independent tasks`);
   } else if (id) {
     pushUndo();
@@ -793,6 +805,11 @@ taskForm.addEventListener('submit', (e) => {
       predecessorId, autoShift
     };
     state.tasks.push(newTask);
+    if (itemType === 'milestone') {
+      trackEvent('milestone_created', { icon, scope: teamId ? 'team' : 'global' });
+    } else {
+      trackEvent('task_created', { style });
+    }
     showToast(itemType === 'milestone' ? 'Milestone added' : 'Task added');
   }
 
@@ -804,6 +821,7 @@ document.getElementById('btn-delete-task').addEventListener('click', () => {
   const state = getState();
   const id = document.getElementById('task-id').value;
   if (!id) return;
+  const deletedType = state.tasks.find(t => t.id === id)?.type || 'task';
   pushUndo();
   state.tasks = state.tasks.filter(t => t.id !== id);
   state.tasks.forEach(t => {
@@ -811,6 +829,7 @@ document.getElementById('btn-delete-task').addEventListener('click', () => {
   });
   closeTaskModal();
   render();
+  trackEvent('item_deleted', { type: deletedType });
   showToast('Task deleted');
 });
 
@@ -922,6 +941,7 @@ function renderTeamsList() {
             .map(t => (deletedTaskIds.has(t.predecessorId) ? { ...t, predecessorId: '' } : t));
           renderTeamsList();
           render();
+          trackEvent('team_deleted');
           showToast('Team deleted');
         }
       );
@@ -967,6 +987,7 @@ document.getElementById('add-team-form').addEventListener('submit', (e) => {
   colorInp.value = CURATED_COLORS[state.teams.length % CURATED_COLORS.length];
   renderTeamsList();
   render();
+  trackEvent('team_added');
   showToast(`Added team "${name}"`);
 });
 
@@ -997,6 +1018,7 @@ document.querySelectorAll('.scale-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     getState().scale = btn.dataset.scale;
     render();
+    trackEvent('scale_changed', { scale: btn.dataset.scale });
   });
 });
 
@@ -1037,6 +1059,7 @@ document.getElementById('btn-fit-range').addEventListener('click', () => {
   state.rangeStart = formatDate(new Date(Date.UTC(sDt.getUTCFullYear(), sDt.getUTCMonth(), 1)));
   state.rangeEnd = formatDate(new Date(Date.UTC(eDt.getUTCFullYear(), eDt.getUTCMonth() + 1, 0)));
   render();
+  trackEvent('range_fitted');
   showToast('Fitted timeline range to tasks');
 });
 
@@ -1044,21 +1067,25 @@ document.getElementById('toggle-today').addEventListener('click', () => {
   const state = getState();
   state.showToday = !state.showToday;
   render();
+  trackEvent('toggle_display', { control: 'today', enabled: state.showToday });
 });
 document.getElementById('toggle-arrows').addEventListener('click', () => {
   const state = getState();
   state.showDependencies = !state.showDependencies;
   render();
+  trackEvent('toggle_display', { control: 'arrows', enabled: state.showDependencies });
 });
 document.getElementById('toggle-legend').addEventListener('click', () => {
   const state = getState();
   state.showLegend = !state.showLegend;
   render();
+  trackEvent('toggle_display', { control: 'legend', enabled: state.showLegend });
 });
 document.getElementById('toggle-locale').addEventListener('click', () => {
   pushUndo();
   const next = toggleLocale();
   render();
+  trackEvent('locale_toggled', { locale: next });
   showToast(next === 'fr' ? 'Canvas language: Français' : 'Canvas language: English');
 });
 
@@ -1161,6 +1188,7 @@ document.getElementById('btn-onboarding-demo').addEventListener('click', () => {
     render();
   }
   closeOnboardingModal(true);
+  trackEvent('onboarding_demo');
 });
 onboardingModal.addEventListener('click', (e) => {
   if (e.target === onboardingModal) closeOnboardingModal(true);
@@ -1179,6 +1207,7 @@ document.getElementById('onboarding-form').addEventListener('submit', (e) => {
   setState(nextState);
   closeOnboardingModal(true);
   render();
+  trackEvent('onboarding_starter', { teams: nextState.teams.length });
   showToast('Starter roadmap created — double-click any lane to add more');
 });
 
@@ -1232,6 +1261,7 @@ document.getElementById('act-reset-demo').addEventListener('click', () => {
       pushUndo();
       setState(createDemoState());
       render();
+      trackEvent('reset_demo');
       showToast('Reset to showcase roadmap');
     }
   );
@@ -1283,6 +1313,7 @@ window.addEventListener('drop', (e) => {
   render();
   if (loadedFromLink) {
     showToast('Loaded roadmap from shared link');
+    trackEvent('shared_link_loaded');
   } else {
     try {
       if (!localStorage.getItem(ONBOARDING_KEY)) {
