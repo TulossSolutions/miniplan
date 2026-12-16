@@ -4,6 +4,8 @@ A zero-build, local-first visual project roadmap and mini-planning web app with 
 
 Live demo: **https://x.tuloss.com/miniplan/**
 
+![MiniPlan — Visual Project Roadmap](./home.png)
+
 ## Features
 
 - **5 Calendar Scales**: `Year`, `Sem` (`S1`/`S2`), `Month`, `Week`, and `Day` with custom date range and one-click `Fit`.
