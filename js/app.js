@@ -1,6 +1,6 @@
 import { CURATED_COLORS, DAY_MS, LAYOUT, LOCALES } from './constants.js';
 import { copyShareLink, exportJson, exportPng, exportSvg, handleImportedFile } from './io.js';
-import { currentGeometry, renderTimeline, xToDateStr } from './renderer.js';
+import { collectSnapTargets, currentGeometry, dateToX, renderTimeline, xToDateStr } from './renderer.js';
 import {
   canUndo,
   cascadeDependencies,
@@ -107,11 +107,136 @@ function showToast(msg, isError = false) {
 // DIRECT MANIPULATION ON SVG (DRAG, RESIZE, CLICK, DOUBLE-CLICK)
 // =========================================================================
 let dragCtx = null;
+const SNAP_THRESHOLD_PX = 8;
 
-function clientToSvgX(clientX) {
+function clientToSvgPoint(clientX, clientY) {
   const svg = document.getElementById('timeline-svg');
   const rect = svg.getBoundingClientRect();
-  return ((clientX - rect.left) / rect.width) * LAYOUT.WIDTH;
+  const svgH = Number(svg.getAttribute('height')) || rect.height || 1;
+  return {
+    x: ((clientX - rect.left) / rect.width) * LAYOUT.WIDTH,
+    y: ((clientY - rect.top) / rect.height) * svgH
+  };
+}
+
+function getAutoShiftDescendants(rootId) {
+  const state = getState();
+  const excluded = new Set([rootId]);
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const pid = queue.shift();
+    for (const t of state.tasks) {
+      if (t.predecessorId === pid && t.autoShift && !excluded.has(t.id)) {
+        excluded.add(t.id);
+        queue.push(t.id);
+      }
+    }
+  }
+  return excluded;
+}
+
+function findTargetLane(svgY, currentTeamId) {
+  const lanes = currentGeometry.laneBounds;
+  if (!lanes.length) return null;
+  for (const lane of lanes) {
+    if (svgY >= lane.y && svgY <= lane.y + lane.h) return lane;
+  }
+  // Hysteresis in gaps between lanes to prevent flicker
+  if (currentTeamId) {
+    const curr = lanes.find(l => l.teamId === currentTeamId);
+    if (curr && svgY >= curr.y - 14 && svgY <= curr.y + curr.h + 14) {
+      return curr;
+    }
+  }
+  let nearest = lanes[0];
+  let bestDist = Infinity;
+  for (const lane of lanes) {
+    const cy = lane.y + lane.h / 2;
+    const d = Math.abs(svgY - cy);
+    if (d < bestDist) {
+      bestDist = d;
+      nearest = lane;
+    }
+  }
+  return nearest;
+}
+
+function findMagneticSnap(rawStart, rawEnd, origStart, origEnd, mode, isMs, excludeIds, bypassSnap) {
+  if (bypassSnap) {
+    return { start: rawStart, end: rawEnd, snapGuideX: null };
+  }
+  const targets = collectSnapTargets(excludeIds);
+  if (targets.length === 0) {
+    return { start: rawStart, end: rawEnd, snapGuideX: null };
+  }
+
+  let bestDist = SNAP_THRESHOLD_PX + 0.001;
+  let bestKind = null;
+  let bestTarget = null;
+
+  if (mode === 'move') {
+    const leftX = dateToX(rawStart);
+    const rightX = isMs ? null : dateToX(addDays(rawEnd, 1));
+    for (const target of targets) {
+      const dLeft = Math.abs(leftX - target.x);
+      if (dLeft < bestDist) {
+        bestDist = dLeft;
+        bestKind = 'left';
+        bestTarget = target;
+      }
+      if (!isMs && rightX !== null) {
+        const dRight = Math.abs(rightX - target.x);
+        if (dRight < bestDist) {
+          bestDist = dRight;
+          bestKind = 'right';
+          bestTarget = target;
+        }
+      }
+    }
+    if (!bestTarget) {
+      return { start: rawStart, end: rawEnd, snapGuideX: null };
+    }
+    const dur = isMs ? 0 : Math.max(0, diffDays(origStart, origEnd));
+    if (bestKind === 'left') {
+      const s = bestTarget.dateStr;
+      return { start: s, end: isMs ? s : addDays(s, dur), snapGuideX: bestTarget.x };
+    }
+    const e = addDays(bestTarget.dateStr, -1);
+    return { start: addDays(e, -dur), end: e, snapGuideX: bestTarget.x };
+  }
+
+  if (mode === 'resize-left' && !isMs) {
+    const leftX = dateToX(rawStart);
+    for (const target of targets) {
+      if (parseDate(target.dateStr) > parseDate(origEnd)) continue;
+      const d = Math.abs(leftX - target.x);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTarget = target;
+      }
+    }
+    if (bestTarget) {
+      return { start: bestTarget.dateStr, end: origEnd, snapGuideX: bestTarget.x };
+    }
+  }
+
+  if (mode === 'resize-right' && !isMs) {
+    const rightX = dateToX(addDays(rawEnd, 1));
+    for (const target of targets) {
+      const candidateEnd = addDays(target.dateStr, -1);
+      if (parseDate(candidateEnd) < parseDate(origStart)) continue;
+      const d = Math.abs(rightX - target.x);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTarget = target;
+      }
+    }
+    if (bestTarget) {
+      return { start: origStart, end: addDays(bestTarget.dateStr, -1), snapGuideX: bestTarget.x };
+    }
+  }
+
+  return { start: rawStart, end: rawEnd, snapGuideX: null };
 }
 
 const svgEl = document.getElementById('timeline-svg');
@@ -129,12 +254,19 @@ svgEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   svgEl.setPointerCapture(e.pointerId);
 
+  const pt = clientToSvgPoint(e.clientX, e.clientY);
+  const origRow = currentGeometry.taskRects[taskId]?.row ?? (Number.isInteger(task.row) ? task.row : 0);
+
   dragCtx = {
     mode: resizeHandle ? `resize-${resizeHandle.dataset.resize}` : 'move',
     taskId,
-    startSvgX: clientToSvgX(e.clientX),
+    startSvgX: pt.x,
+    startSvgY: pt.y,
     origStart: task.start,
     origEnd: task.end,
+    origTeamId: task.teamId || '',
+    origRow,
+    excludeIds: getAutoShiftDescendants(taskId),
     snapshotBefore: cloneState(state),
     moved: false
   };
@@ -142,9 +274,10 @@ svgEl.addEventListener('pointerdown', (e) => {
 
 svgEl.addEventListener('pointermove', (e) => {
   if (!dragCtx) return;
-  const currSvgX = clientToSvgX(e.clientX);
-  const dx = currSvgX - dragCtx.startSvgX;
-  if (!dragCtx.moved && Math.abs(dx) < 4) return;
+  const pt = clientToSvgPoint(e.clientX, e.clientY);
+  const dx = pt.x - dragCtx.startSvgX;
+  const dy = pt.y - dragCtx.startSvgY;
+  if (!dragCtx.moved && Math.hypot(dx, dy) < 4) return;
   dragCtx.moved = true;
 
   const totalDays = (currentGeometry.endMs - currentGeometry.startMs) / DAY_MS;
@@ -157,23 +290,87 @@ svgEl.addEventListener('pointermove', (e) => {
   if (!task) return;
 
   const isMs = task.type === 'milestone';
+  let rawStart = dragCtx.origStart;
+  let rawEnd = dragCtx.origEnd;
+
   if (dragCtx.mode === 'move') {
-    task.start = addDays(dragCtx.origStart, deltaDays);
-    task.end = isMs ? task.start : addDays(dragCtx.origEnd, deltaDays);
-    if (deltaDays !== 0) cascadeDependencies(task.id, deltaDays);
+    rawStart = addDays(dragCtx.origStart, deltaDays);
+    rawEnd = isMs ? rawStart : addDays(dragCtx.origEnd, deltaDays);
   } else if (dragCtx.mode === 'resize-left' && !isMs) {
-    let newStart = addDays(dragCtx.origStart, deltaDays);
-    if (parseDate(newStart) > parseDate(dragCtx.origEnd)) newStart = dragCtx.origEnd;
-    task.start = newStart;
+    rawStart = addDays(dragCtx.origStart, deltaDays);
+    if (parseDate(rawStart) > parseDate(dragCtx.origEnd)) rawStart = dragCtx.origEnd;
   } else if (dragCtx.mode === 'resize-right' && !isMs) {
-    let newEnd = addDays(dragCtx.origEnd, deltaDays);
-    if (parseDate(newEnd) < parseDate(dragCtx.origStart)) newEnd = dragCtx.origStart;
-    const endDelta = diffDays(dragCtx.origEnd, newEnd);
-    task.end = newEnd;
-    if (endDelta !== 0) cascadeDependencies(task.id, endDelta);
+    rawEnd = addDays(dragCtx.origEnd, deltaDays);
+    if (parseDate(rawEnd) < parseDate(dragCtx.origStart)) rawEnd = dragCtx.origStart;
   }
 
-  render({ save: false, syncToolbar: false });
+  const snapped = findMagneticSnap(
+    rawStart,
+    rawEnd,
+    dragCtx.origStart,
+    dragCtx.origEnd,
+    dragCtx.mode,
+    isMs,
+    dragCtx.excludeIds,
+    e.altKey
+  );
+
+  task.start = snapped.start;
+  task.end = snapped.end;
+
+  if (dragCtx.mode === 'move') {
+    const startDelta = diffDays(dragCtx.origStart, task.start);
+    if (startDelta !== 0) cascadeDependencies(task.id, startDelta);
+
+    if (isMs) {
+      const msBounds = currentGeometry.msTrackBounds;
+      if (pt.y >= msBounds.y && pt.y <= msBounds.y + msBounds.h) {
+        task.teamId = '';
+        delete task.row;
+      } else {
+        const hoveredLane = currentGeometry.laneBounds.find(l => pt.y >= l.y && pt.y <= l.y + l.h);
+        if (hoveredLane) {
+          task.teamId = hoveredLane.teamId;
+          const targetRow = Math.max(
+            0,
+            Math.min(hoveredLane.rowCount, Math.floor((pt.y - hoveredLane.startY + LAYOUT.SUBROW_GAP / 2) / hoveredLane.rowStep))
+          );
+          task.row = targetRow;
+        }
+      }
+    } else {
+      const targetLane = findTargetLane(pt.y, dragCtx.origTeamId);
+      if (targetLane) {
+        if (targetLane.teamId !== dragCtx.origTeamId) {
+          task.teamId = targetLane.teamId;
+          delete task.seriesId;
+        }
+        const verticalMoved = Math.abs(dy) >= 6 || targetLane.teamId !== dragCtx.origTeamId;
+        if (verticalMoved) {
+          const targetRow = Math.max(
+            0,
+            Math.min(targetLane.rowCount, Math.floor((pt.y - targetLane.startY + LAYOUT.SUBROW_GAP / 2) / targetLane.rowStep))
+          );
+          task.row = targetRow;
+        } else {
+          task.row = dragCtx.origRow;
+        }
+      }
+    }
+  } else if (dragCtx.mode === 'resize-right' && !isMs) {
+    const endDelta = diffDays(dragCtx.origEnd, task.end);
+    if (endDelta !== 0) cascadeDependencies(task.id, endDelta);
+    task.row = dragCtx.origRow;
+  } else if (dragCtx.mode === 'resize-left' && !isMs) {
+    task.row = dragCtx.origRow;
+  }
+
+  render({
+    save: false,
+    syncToolbar: false,
+    snapGuideX: snapped.snapGuideX,
+    dragHighlight: !isMs && dragCtx.mode === 'move' ? { taskId: task.id, teamId: task.teamId, row: task.row } : null
+  });
 });
 
 function finishPointerDrag() {
@@ -182,8 +379,22 @@ function finishPointerDrag() {
   dragCtx = null;
 
   if (ctx.moved) {
+    const state = getState();
+    const task = state.tasks.find(t => t.id === ctx.taskId);
+    if (task && task.type !== 'milestone') {
+      const resolvedDuringDrag = currentGeometry.taskRects[ctx.taskId]?.row;
+      if (Number.isInteger(resolvedDuringDrag) && resolvedDuringDrag >= 0) {
+        task.row = resolvedDuringDrag;
+      }
+    }
     pushUndoSnapshot(ctx.snapshotBefore);
-    updateUndoButton();
+    render({ save: false, syncToolbar: false });
+    if (task && task.type !== 'milestone') {
+      const finalRow = currentGeometry.taskRects[ctx.taskId]?.row;
+      if (Number.isInteger(finalRow) && finalRow >= 0) {
+        task.row = finalRow;
+      }
+    }
     saveState();
   } else {
     openTaskModal(ctx.taskId);
@@ -202,16 +413,17 @@ svgEl.addEventListener('click', (e) => {
 
 // Double-click empty swimlane or milestone track to add item
 svgEl.addEventListener('dblclick', (e) => {
+  const pt = clientToSvgPoint(e.clientX, e.clientY);
   const msTrack = e.target.closest('.ms-track-hit');
   if (msTrack) {
-    const clickDate = xToDateStr(clientToSvgX(e.clientX));
+    const clickDate = xToDateStr(pt.x);
     openTaskModal(null, { type: 'milestone', teamId: '', start: clickDate, end: clickDate });
     return;
   }
   const laneBg = e.target.closest('.lane-bg');
   if (!laneBg) return;
   const teamId = laneBg.dataset.teamId;
-  const clickDate = xToDateStr(clientToSvgX(e.clientX));
+  const clickDate = xToDateStr(pt.x);
   openTaskModal(null, { type: 'task', teamId, start: clickDate, end: addDays(clickDate, 30) });
 });
 
@@ -221,23 +433,50 @@ svgEl.addEventListener('dblclick', (e) => {
 const taskModal = document.getElementById('task-modal');
 const taskForm = document.getElementById('task-form');
 
+function syncMilestoneSwatchHighlight() {
+  const currentColor = (document.getElementById('milestone-color').value || '').toLowerCase();
+  document.querySelectorAll('#milestone-palette-swatches [data-ms-swatch]').forEach(btn => {
+    const active = btn.dataset.msSwatch.toLowerCase() === currentColor;
+    btn.className = `w-5 h-5 rounded-full border transition ${
+      active ? 'border-slate-900 ring-2 ring-slate-700 scale-110' : 'border-black/10 hover:scale-110'
+    }`;
+  });
+}
+
 function updateMilestoneColorState() {
   const state = getState();
   const teamId = document.getElementById('task-team').value;
   const colorInput = document.getElementById('milestone-color');
+  const swatchesWrap = document.getElementById('milestone-palette-swatches');
   const hint = document.getElementById('milestone-color-hint');
   if (teamId) {
     const team = state.teams.find(t => t.id === teamId);
     if (team) colorInput.value = team.color;
     colorInput.disabled = true;
     colorInput.classList.add('opacity-50');
+    swatchesWrap.classList.add('opacity-40', 'pointer-events-none');
     hint.textContent = 'Inherits assigned team color';
   } else {
     colorInput.disabled = false;
     colorInput.classList.remove('opacity-50');
+    swatchesWrap.classList.remove('opacity-40', 'pointer-events-none');
     hint.textContent = 'Custom color for Global Track';
   }
+  syncMilestoneSwatchHighlight();
 }
+
+const msSwatchesEl = document.getElementById('milestone-palette-swatches');
+msSwatchesEl.innerHTML = CURATED_COLORS.map(c =>
+  `<button type="button" data-ms-swatch="${c}" class="w-5 h-5 rounded-full border border-black/10 hover:scale-110 transition" style="background:${c}" title="${c}"></button>`
+).join('');
+msSwatchesEl.querySelectorAll('[data-ms-swatch]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (document.getElementById('task-team').value) return;
+    document.getElementById('milestone-color').value = btn.dataset.msSwatch;
+    syncMilestoneSwatchHighlight();
+  });
+});
+document.getElementById('milestone-color').addEventListener('input', syncMilestoneSwatchHighlight);
 
 function setModalItemType(type, isEdit) {
   const state = getState();
@@ -417,6 +656,7 @@ function openTaskModal(taskId = null, defaults = {}) {
     r.checked = r.value === iconVal;
   });
   document.getElementById('milestone-color').value = isEdit ? (task.color || '#d97706') : '#d97706';
+  syncMilestoneSwatchHighlight();
   document.getElementById('milestone-vline').checked = isEdit ? Boolean(task.verticalLine) : true;
 
   const startVal = isEdit ? task.start : (defaults.start || state.rangeStart);

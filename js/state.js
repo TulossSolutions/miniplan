@@ -205,6 +205,9 @@ export function normalizeState(obj) {
     if (typeof t.seriesId === 'string' && t.seriesId) {
       normalized.seriesId = sanitizeId(t.seriesId, `series_${idx}`);
     }
+    if (Number.isInteger(t.row) && t.row >= 0) {
+      normalized.row = t.row;
+    }
     return normalized;
   });
 

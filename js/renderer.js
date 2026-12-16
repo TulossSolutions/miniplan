@@ -19,9 +19,47 @@ export let currentGeometry = {
   chartW: LAYOUT.WIDTH - LAYOUT.LEFT_COL - LAYOUT.RIGHT_PAD,
   startMs: 0,
   endMs: 1,
+  msTrackBounds: { y: 0, h: 0 },
   laneBounds: [],
   taskRects: {}
 };
+
+export function collectSnapTargets(excludeIds = new Set()) {
+  const state = getState();
+  if (!state) return [];
+  const targets = new Map();
+  const minX = currentGeometry.chartX - 1;
+  const maxX = currentGeometry.chartX + currentGeometry.chartW + 1;
+
+  const addTarget = (dateStr) => {
+    if (!dateStr || targets.has(dateStr)) return;
+    const x = dateToX(dateStr);
+    if (x >= minX && x <= maxX) {
+      targets.set(dateStr, x);
+    }
+  };
+
+  // Tier 2 calendar period boundaries
+  const locale = state.locale === 'fr' ? 'fr' : 'en';
+  const { tier2 } = buildHeaderBuckets(state.rangeStart, state.rangeEnd, state.scale, locale);
+  for (const b of tier2) {
+    addTarget(formatDate(b.start));
+  }
+  if (tier2.length > 0) {
+    addTarget(formatDate(tier2[tier2.length - 1].end));
+  }
+
+  // Other tasks & milestones borders
+  for (const t of state.tasks) {
+    if (excludeIds.has(t.id)) continue;
+    addTarget(t.start);
+    if (t.type !== 'milestone') {
+      addTarget(addDays(t.end, 1));
+    }
+  }
+
+  return Array.from(targets.entries()).map(([dateStr, x]) => ({ dateStr, x }));
+}
 
 export function dateToX(dateStr) {
   const ms = parseDate(dateStr).getTime();
@@ -123,7 +161,7 @@ export function buildHeaderBuckets(startStr, endStr, scale, locale = 'en') {
   return { tier1, tier2, majorLines };
 }
 
-export function packTasksIntoRows(tasks) {
+export function packTasksIntoRows(tasks, activeDragTaskId = null) {
   const overlaps = (a, b) => {
     const aStart = parseDate(a.start).getTime();
     const aEnd = parseDate(a.end).getTime();
@@ -132,17 +170,23 @@ export function packTasksIntoRows(tasks) {
     return !(aEnd < bStart || aStart > bEnd);
   };
 
-  // Group tasks sharing a seriesId into non-overlapping packing units
+  const draggedTask = activeDragTaskId ? tasks.find(t => t.id === activeDragTaskId) || null : null;
+  const fixedTasks = draggedTask ? tasks.filter(t => t.id !== activeDragTaskId) : tasks;
+
+  // Group fixed tasks sharing a seriesId into non-overlapping packing units
   // so all occurrences of a series stay on the same horizontal row.
   const seriesBuckets = new Map();
-  const units = [];
+  const pinnedUnits = [];
+  const unpinnedUnits = [];
 
-  for (const task of tasks) {
+  for (const task of fixedTasks) {
     if (task.seriesId) {
       if (!seriesBuckets.has(task.seriesId)) seriesBuckets.set(task.seriesId, []);
       seriesBuckets.get(task.seriesId).push(task);
+    } else if (Number.isInteger(task.row) && task.row >= 0) {
+      pinnedUnits.push([task]);
     } else {
-      units.push([task]);
+      unpinnedUnits.push([task]);
     }
   }
 
@@ -161,34 +205,75 @@ export function packTasksIntoRows(tasks) {
       if (!placed) subRows.push([task]);
     }
     for (const sr of subRows) {
-      units.push(sr);
+      const prefRow = sr.find(t => Number.isInteger(t.row) && t.row >= 0)?.row;
+      if (prefRow !== undefined) {
+        pinnedUnits.push(sr);
+      } else {
+        unpinnedUnits.push(sr);
+      }
     }
   }
 
-  // Sort packing units by earliest start date
-  units.sort((uA, uB) => parseDate(uA[0].start) - parseDate(uB[0].start));
-
   const rows = [];
-  for (const unit of units) {
+  const canFitInRow = (rowIdx, unit) => {
+    if (!rows[rowIdx]) return true;
+    return !unit.some(t => rows[rowIdx].some(existing => overlaps(existing, t)));
+  };
+  const placeAtRow = (rowIdx, unit) => {
+    while (rows.length <= rowIdx) rows.push([]);
+    rows[rowIdx].push(...unit);
+  };
+  const findNearestFreeRow = (preferredRow, unit) => {
+    const startRow = Math.max(0, preferredRow);
+    if (canFitInRow(startRow, unit)) return startRow;
+    for (let offset = 1; offset <= rows.length + 1; offset++) {
+      if (canFitInRow(startRow + offset, unit)) return startRow + offset;
+      if (startRow - offset >= 0 && canFitInRow(startRow - offset, unit)) return startRow - offset;
+    }
+    return rows.length;
+  };
+
+  // 1. Place explicitly pinned non-dragged items at their preferred row (or nearest free row)
+  pinnedUnits.sort((uA, uB) => {
+    const rA = uA.find(t => Number.isInteger(t.row) && t.row >= 0)?.row ?? 0;
+    const rB = uB.find(t => Number.isInteger(t.row) && t.row >= 0)?.row ?? 0;
+    return rA !== rB ? rA - rB : parseDate(uA[0].start) - parseDate(uB[0].start);
+  });
+  for (const unit of pinnedUnits) {
+    const prefRow = unit.find(t => Number.isInteger(t.row) && t.row >= 0)?.row ?? 0;
+    const targetIdx = findNearestFreeRow(prefRow, unit);
+    placeAtRow(targetIdx, unit);
+  }
+
+  // 2. Place remaining unpinned non-dragged items top-down by start date
+  unpinnedUnits.sort((uA, uB) => parseDate(uA[0].start) - parseDate(uB[0].start));
+  for (const unit of unpinnedUnits) {
     let placed = false;
-    for (const row of rows) {
-      const hasConflict = unit.some(t => row.some(existing => overlaps(existing, t)));
-      if (!hasConflict) {
-        row.push(...unit);
+    for (let r = 0; r < rows.length; r++) {
+      if (canFitInRow(r, unit)) {
+        placeAtRow(r, unit);
         placed = true;
         break;
       }
     }
     if (!placed) {
-      rows.push([...unit]);
+      placeAtRow(rows.length, unit);
     }
   }
 
-  // Keep items inside each row ordered left-to-right
-  for (const row of rows) {
+  // 3. Place the actively dragged task last so other tasks stay rock-solid
+  if (draggedTask) {
+    const prefRow = Number.isInteger(draggedTask.row) && draggedTask.row >= 0 ? draggedTask.row : 0;
+    const targetIdx = findNearestFreeRow(prefRow, [draggedTask]);
+    placeAtRow(targetIdx, [draggedTask]);
+  }
+
+  // Filter empty rows after drop so lanes stay compact, but keep row indices stable during drag
+  const finalRows = draggedTask ? rows : rows.filter(r => r && r.length > 0);
+  for (const row of finalRows) {
     row.sort((a, b) => parseDate(a.start) - parseDate(b.start));
   }
-  return rows;
+  return finalRows;
 }
 
 export function buildChevronPath(x, y, w, h) {
@@ -245,7 +330,13 @@ export function packGlobalMilestones(milestones) {
 }
 
 export function renderTimeline(options = {}) {
-  const { save = true, syncToolbar = true, onSyncToolbar = null } = options;
+  const {
+    save = true,
+    syncToolbar = true,
+    onSyncToolbar = null,
+    snapGuideX = null,
+    dragHighlight = null
+  } = options;
   const state = getState();
   if (!state) return;
 
@@ -262,6 +353,7 @@ export function renderTimeline(options = {}) {
     chartW,
     startMs,
     endMs: Math.max(endMs, startMs + DAY_MS),
+    msTrackBounds: { y: 0, h: 0 },
     laneBounds: [],
     taskRects: {}
   };
@@ -275,17 +367,28 @@ export function renderTimeline(options = {}) {
   const msTrackY = LAYOUT.TOP_PAD + titleOffset + LAYOUT.HEADER_H + 20;
   const msRowH = 26;
   const msTrackH = Math.max(30, msRows.length * msRowH + 8);
+  currentGeometry.msTrackBounds = { y: msTrackY, h: msTrackH };
 
   // Compute lane heights & sub-rows
   let cursorY = msTrackY + msTrackH + 10;
+  const rowStep = LAYOUT.SUBROW_H + LAYOUT.SUBROW_GAP;
+  const activeDragTaskId = dragHighlight?.taskId || null;
   const laneLayouts = state.teams.map(team => {
     const teamItems = state.tasks.filter(t => t.teamId === team.id);
-    const rows = packTasksIntoRows(teamItems);
+    const rows = packTasksIntoRows(teamItems, activeDragTaskId);
     const numRows = Math.max(1, rows.length);
     const contentH = numRows * LAYOUT.SUBROW_H + (numRows - 1) * LAYOUT.SUBROW_GAP;
     const laneH = Math.max(LAYOUT.MIN_LANE_H, contentH + LAYOUT.LANE_PAD_Y * 2);
-    const layout = { team, rows, y: cursorY, h: laneH, contentH };
-    currentGeometry.laneBounds.push({ teamId: team.id, y: cursorY, h: laneH });
+    const startY = cursorY + (laneH - contentH) / 2;
+    const layout = { team, rows, y: cursorY, h: laneH, contentH, startY };
+    currentGeometry.laneBounds.push({
+      teamId: team.id,
+      y: cursorY,
+      h: laneH,
+      startY,
+      rowCount: numRows,
+      rowStep
+    });
     cursorY += laneH + 10;
     return layout;
   });
@@ -403,7 +506,7 @@ export function renderTimeline(options = {}) {
   }
   parts.push(`</g>`);
 
-  // 3. SWIMLANES (Left Team Box + Horizontal Guide Line)
+  // 3. SWIMLANES (Left Team Box + Horizontal Guide Line + Drag Horizon Highlight)
   for (const lane of laneLayouts) {
     const midY = lane.y + lane.h / 2;
     const boxW = 138;
@@ -423,22 +526,27 @@ export function renderTimeline(options = {}) {
         <text x="${(boxX + boxW / 2).toFixed(1)}" y="${(midY + 1).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="500">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>
       </g>
     `);
+
+    if (dragHighlight && dragHighlight.teamId === lane.team.id && Number.isInteger(dragHighlight.row)) {
+      const targetBarY = lane.startY + dragHighlight.row * rowStep;
+      parts.push(`<rect x="${(chartX + 2).toFixed(1)}" y="${(targetBarY - 2).toFixed(1)}" width="${(chartW - 4).toFixed(1)}" height="${LAYOUT.SUBROW_H + 4}" rx="6" fill="#eff6ff" fill-opacity="0.72" stroke="#93c5fd" stroke-width="1" stroke-dasharray="4,3" pointer-events="none" />`);
+    }
   }
 
   // 4. TASK CHEVRONS & TEAM MILESTONES
   parts.push(`<g class="tasks-layer" clip-path="url(#chart-clip)">`);
   for (const lane of laneLayouts) {
-    const startY = lane.y + (lane.h - lane.contentH) / 2;
+    const startY = lane.startY;
     const teamColor = sanitizeColor(lane.team.color, '#3b6cc4');
     const safeTeamId = escapeXml(lane.team.id);
     lane.rows.forEach((row, rIdx) => {
-      const barY = startY + rIdx * (LAYOUT.SUBROW_H + LAYOUT.SUBROW_GAP);
+      const barY = startY + rIdx * rowStep;
       for (const task of row) {
         const safeTaskId = escapeXml(task.id);
         if (task.type === 'milestone') {
           const cx = dateToX(task.start);
           const cy = barY + LAYOUT.SUBROW_H / 2;
-          currentGeometry.taskRects[task.id] = { x: cx - 10, y: cy - 10, w: 20, h: 20 };
+          currentGeometry.taskRects[task.id] = { x: cx - 10, y: cy - 10, w: 20, h: 20, row: rIdx };
 
           parts.push(`<g class="svg-milestone-group" data-task-id="${safeTaskId}">`);
           parts.push(renderMilestoneIconSvg(task.icon, cx, cy, escapeXml(teamColor)));
@@ -454,21 +562,23 @@ export function renderTimeline(options = {}) {
         const w = Math.max(18, rawX2 - rawX1);
         const barH = LAYOUT.SUBROW_H;
 
-        // Save rect for dependency arrows
-        currentGeometry.taskRects[task.id] = { x: rawX1, y: barY, w, h: barH };
+        // Save rect for dependency arrows & drag geometry
+        currentGeometry.taskRects[task.id] = { x: rawX1, y: barY, w, h: barH, row: rIdx };
 
         const isCritical = task.style === 'critical';
+        const isDragged = dragHighlight?.taskId === task.id;
         const fillAttr = isCritical ? `url(#hatch-${safeTeamId})` : escapeXml(teamColor);
         const strokeAttr = isCritical ? escapeXml(teamColor) : 'none';
         const strokeW = isCritical ? '1' : '0';
         const textColor = isCritical ? '#0f172a' : getContrastTextColor(teamColor);
         const pathD = buildChevronPath(rawX1, barY, w, barH);
+        const shadowFilter = isDragged ? 'url(#bar-shadow-hover)' : 'url(#bar-shadow)';
 
-        parts.push(`<g class="svg-task-group" data-task-id="${safeTaskId}">`);
+        parts.push(`<g class="svg-task-group" data-task-id="${safeTaskId}"${isDragged ? ' opacity="0.92"' : ''}>`);
         if (task.title) {
           parts.push(`<title>${escapeXml(task.title)} (${escapeXml(task.start)} → ${escapeXml(task.end)})</title>`);
         }
-        parts.push(`<path class="task-chevron-shape" d="${pathD}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}" filter="url(#bar-shadow)" />`);
+        parts.push(`<path class="task-chevron-shape" d="${pathD}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}" filter="${shadowFilter}" />`);
 
         // Task Label
         const displayTitle = task.title ? truncateTextToWidth(task.title, w - 22, 12, 600) : '';
@@ -555,6 +665,14 @@ export function renderTimeline(options = {}) {
       parts.push(`<text x="${tx.toFixed(1)}" y="${(badgeY + 8.5).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="${SVG_FONT_FAMILY}" font-size="9.5" font-weight="700">${escapeXml(loc.today)}</text>`);
       parts.push(`</g>`);
     }
+  }
+
+  // 6B. MAGNETIC SNAP GUIDE LINE (Active during drag/resize)
+  if (typeof snapGuideX === 'number' && Number.isFinite(snapGuideX)) {
+    parts.push(`<g class="snap-guide-layer" pointer-events="none">`);
+    parts.push(`<line x1="${snapGuideX.toFixed(1)}" y1="${hY2 + hH2}" x2="${snapGuideX.toFixed(1)}" y2="${gridBottomY}" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="3,3" />`);
+    parts.push(`<circle cx="${snapGuideX.toFixed(1)}" cy="${(hY2 + hH2).toFixed(1)}" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2" />`);
+    parts.push(`</g>`);
   }
 
   // 7. LEGEND (Bottom Right, dynamically spaced & clickable to edit)
