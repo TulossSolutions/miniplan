@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniPlan — Visual Project Roadmap</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==================== TOP TOOLBAR ==================== -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm z-20">
+    <!-- Left: Brand + Editable Title -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-[#3b6cc4] flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h10l3 3-3 3H3V6z" fill="currentColor" fill-opacity="0.25"/>
+            <path d="M8 15h10l3 3-3 3H8v-6z" fill="currentColor" fill-opacity="0.6"/>
+          </svg>
+        </div>
+        <span class="font-bold text-slate-900 tracking-tight hidden sm:inline">MiniPlan</span>
+      </div>
+      <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+      <input
+        id="chart-title-input"
+        type="text"
+        value="Project Roadmap 2026–2027"
+        class="text-sm sm:text-base font-semibold text-slate-800 bg-transparent hover:bg-slate-100 focus:bg-white focus:ring-2 focus:ring-blue-500/30 focus:outline-none rounded-md px-2 py-1 w-44 sm:w-64 truncate transition"
+        title="Click to edit roadmap title"
+      />
+    </div>
+
+    <!-- Center: Scale & Date Range -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Scale Switcher -->
+      <div class="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200" id="scale-switcher">
+        <button data-scale="year" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Year</button>
+        <button data-scale="semester" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Sem</button>
+        <button data-scale="month" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Month</button>
+        <button data-scale="week" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Week</button>
+        <button data-scale="day" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Day</button>
+      </div>
+
+      <!-- Date Range -->
+      <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs">
+        <input id="range-start" type="date" class="bg-transparent text-slate-700 font-medium focus:outline-none w-[108px]" title="Timeline Start Date" />
+        <span class="text-slate-400">→</span>
+        <input id="range-end" type="date" class="bg-transparent text-slate-700 font-medium focus:outline-none w-[108px]" title="Timeline End Date" />
+        <button id="btn-fit-range" class="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium transition" title="Fit timeline range to tasks">Fit</button>
+      </div>
+
+      <!-- View Toggles -->
+      <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-0.5 text-xs">
+        <button id="toggle-today" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Today Marker">Today</button>
+        <button id="toggle-arrows" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Dependency Arrows">Arrows</button>
+        <button id="toggle-legend" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Legend">Legend</button>
+        <button id="btn-edit-legend" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-white transition" title="Edit Legend Descriptions">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+        </button>
+        <div class="h-3.5 w-px bg-slate-200 mx-0.5"></div>
+        <button id="toggle-locale" class="px-2 py-1 rounded-md font-semibold bg-white text-slate-700 shadow-sm hover:bg-slate-100 transition" title="Toggle canvas language (EN / FR)">EN</button>
+      </div>
+    </div>
+
+    <!-- Right: Primary Actions -->
+    <div class="flex items-center gap-2">
+      <button id="btn-add-task" class="inline-flex items-center gap-1.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>Task</span>
+      </button>
+
+      <button id="btn-add-milestone" class="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition" title="Add Single-Day Milestone">
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+        <span class="hidden sm:inline">Milestone</span>
+      </button>
+
+      <button id="btn-manage-teams" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span class="hidden sm:inline">Teams</span>
+      </button>
+
+      <button id="btn-undo" disabled class="inline-flex items-center justify-center bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 text-xs font-semibold p-1.5 rounded-lg shadow-sm transition" title="Undo (Ctrl+Z)">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5m-5 5l5 5"/></svg>
+      </button>
+
+      <!-- Export / Import Dropdown -->
+      <div class="relative">
+        <button id="btn-io-menu" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Export / Share</span>
+        </button>
+
+        <div id="io-dropdown" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 text-xs">
+          <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Editable Slide Exports</div>
+          <button id="act-export-png" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+            <span>Export PNG (2x High-DPI)</span>
+            <span class="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-semibold">Editable</span>
+          </button>
+          <button id="act-export-svg" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+            <span>Export SVG Vector</span>
+            <span class="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-semibold">Editable</span>
+          </button>
+
+          <div class="my-1 border-t border-slate-100"></div>
+          <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Data &amp; Sharing</div>
+          <button id="act-share-link" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <span>Copy Shareable URL Link</span>
+          </button>
+          <button id="act-export-json" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <span>Export JSON File</span>
+          </button>
+          <button id="act-import-file" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+            <span>Import JSON / SVG / PNG...</span>
+          </button>
+
+          <div class="my-1 border-t border-slate-100"></div>
+          <button id="act-reset-demo" class="w-full text-left px-3 py-2 hover:bg-red-50 text-red-600 font-medium">
+            Reset to Demo Roadmap
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hidden File Input for Import -->
+  <input id="file-import-input" type="file" accept=".json,.svg,.png,application/json,image/svg+xml,image/png" class="hidden" />
+
+  <!-- ==================== MAIN CANVAS WORKSPACE ==================== -->
+  <main class="flex-1 overflow-auto p-3 sm:p-6 flex flex-col items-center">
+    <div id="canvas-card" class="w-full max-w-[1440px] bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-x-auto">
+      <div id="svg-wrapper" class="min-w-[820px] p-4 sm:p-6">
+        <svg id="timeline-svg" xmlns="http://www.w3.org/2000/svg" class="w-full h-auto block"></svg>
+      </div>
+    </div>
+
+    <!-- Subtle Hint Footer -->
+    <div class="mt-3 text-[11px] text-slate-400 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center px-4">
+      <span><strong>Tip:</strong> Double-click any lane to add a task, or the top milestone track to add a milestone</span>
+      <span>•</span>
+      <span>Drag bars or milestones to shift dates (dependents auto-shift)</span>
+      <span>•</span>
+      <span>Drop any exported <code>.png</code>, <code>.svg</code>, or <code>.json</code> anywhere to restore</span>
+    </div>
+  </main>
+
+  <!-- ==================== TASK & MILESTONE EDITOR MODAL ==================== -->
+  <div id="task-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-3">
+          <h2 id="task-modal-title" class="text-base font-bold text-slate-800">Add Task</h2>
+          <!-- Type Switcher (Task vs Milestone) -->
+          <div class="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+            <button type="button" id="type-btn-task" class="px-2.5 py-1 rounded-md font-semibold transition">Task</button>
+            <button type="button" id="type-btn-milestone" class="px-2.5 py-1 rounded-md font-semibold transition">Milestone</button>
+          </div>
+        </div>
+        <button id="btn-close-task-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="task-form" class="p-5 space-y-4 text-sm overflow-y-auto">
+        <input type="hidden" id="task-id" />
+        <input type="hidden" id="item-type" value="task" />
+
+        <!-- Title -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Description / Label</label>
+          <input id="task-title" type="text" placeholder="e.g. Conception fonctionnelle or COPIL Validation" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-slate-800" />
+        </div>
+
+        <!-- Team & Style / Milestone Options -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Person / Team in Charge</label>
+            <select id="task-team" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none bg-white text-slate-800"></select>
+          </div>
+
+          <!-- Task Bar Style (shown for Task) -->
+          <div id="field-task-style">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Bar Style</label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="task-style" value="normal" class="peer sr-only" checked />
+                <div class="px-3 py-2 rounded-lg border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50/60 text-center text-xs font-semibold text-slate-700 transition">
+                  Normal
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="task-style" value="critical" class="peer sr-only" />
+                <div class="px-3 py-2 rounded-lg border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50/60 text-center text-xs font-semibold text-slate-700 transition">
+                  Hatched
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Milestone Color (shown for Milestone when Team = None) -->
+          <div id="field-milestone-color" class="hidden">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Milestone Color</label>
+            <div class="flex items-center gap-2">
+              <input id="milestone-color" type="color" value="#d97706" class="w-9 h-9 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0" />
+              <span id="milestone-color-hint" class="text-[11px] text-slate-500 leading-tight">Custom color (or inherits team color)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Milestone Icon & Guide Line Options -->
+        <div id="field-milestone-options" class="hidden bg-amber-50/60 rounded-xl p-3 border border-amber-200/80 space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Milestone Icon</label>
+            <div class="grid grid-cols-4 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="milestone-icon" value="star" class="peer sr-only" checked />
+                <div class="py-2 rounded-lg border border-slate-200 bg-white peer-checked:border-amber-500 peer-checked:bg-amber-50 flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-700 transition">
+                  <svg class="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+                  <span>Star</span>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="milestone-icon" value="pin" class="peer sr-only" />
+                <div class="py-2 rounded-lg border border-slate-200 bg-white peer-checked:border-amber-500 peer-checked:bg-amber-50 flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-700 transition">
+                  <svg class="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>
+                  <span>Pin</span>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="milestone-icon" value="dot" class="peer sr-only" />
+                <div class="py-2 rounded-lg border border-slate-200 bg-white peer-checked:border-amber-500 peer-checked:bg-amber-50 flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-700 transition">
+                  <svg class="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>
+                  <span>Dot</span>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="milestone-icon" value="diamond" class="peer sr-only" />
+                <div class="py-2 rounded-lg border border-slate-200 bg-white peer-checked:border-amber-500 peer-checked:bg-amber-50 flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-700 transition">
+                  <svg class="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L22 12L12 22L2 12Z"/></svg>
+                  <span>Diamond</span>
+                </div>
+              </label>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input id="milestone-vline" type="checkbox" checked class="rounded border-slate-300 text-amber-600 focus:ring-amber-500" />
+            <span>Drop full-height vertical dashed guide line across all swimlanes</span>
+          </label>
+        </div>
+
+        <!-- Dates Section -->
+        <div id="field-dates-box" class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span id="dates-box-label" class="text-xs font-semibold text-slate-600">Dates</span>
+            <div id="quick-span-group" class="flex items-center gap-1 text-[11px]">
+              <span class="text-slate-400 mr-1">Quick span:</span>
+              <button type="button" data-span="week" class="quick-span-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium">+1W</button>
+              <button type="button" data-span="month" class="quick-span-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium">+1M</button>
+              <button type="button" data-span="quarter" class="quick-span-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium">+3M</button>
+              <button type="button" data-span="semester" class="quick-span-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium">+6M</button>
+              <button type="button" data-span="year" class="quick-span-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium">+1Y</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label id="label-task-start" class="block text-[11px] font-medium text-slate-500 mb-1">Start Date</label>
+              <input id="task-start" type="date" required class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none text-xs font-medium" />
+            </div>
+            <div id="field-task-end">
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">End Date</label>
+              <input id="task-end" type="date" required class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none text-xs font-medium" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Repeat / Generate Series (only when creating a new Task) -->
+        <div id="repeat-section" class="border border-slate-200 rounded-xl overflow-hidden">
+          <label class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 cursor-pointer hover:bg-slate-100/80 transition">
+            <div class="flex items-center gap-2">
+              <input id="repeat-enabled" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+              <span class="text-xs font-semibold text-slate-700">Repeat / Generate Series (Stamp-Out)</span>
+            </div>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Batch</span>
+          </label>
+
+          <div id="repeat-body" class="hidden p-3.5 space-y-3 bg-white border-t border-slate-200 text-xs">
+            <!-- Mode Switcher -->
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="repeat-mode" value="interval" class="peer sr-only" checked />
+                <div class="px-2.5 py-1.5 rounded-lg border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50/60 text-center font-semibold text-slate-700 transition">
+                  By Interval
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="repeat-mode" value="distribute" class="peer sr-only" />
+                <div class="px-2.5 py-1.5 rounded-lg border border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50/60 text-center font-semibold text-slate-700 transition">
+                  Evenly Distribute
+                </div>
+              </label>
+            </div>
+
+            <!-- Date Window: Interval Start (interval mode) -->
+            <div id="rep-interval-start-row" class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">First Task Start</label>
+                <input id="rep-int-start" type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Repeat Every</label>
+                <div class="flex gap-1.5">
+                  <input id="rep-int-val" type="number" min="1" value="1" class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+                  <select id="rep-int-unit" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none">
+                    <option value="days">Days</option>
+                    <option value="weeks">Weeks</option>
+                    <option value="months" selected>Months</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Date Window: Global Start & End (distribute mode) -->
+            <div id="rep-dist-window" class="hidden grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Global Start</label>
+                <input id="rep-dist-start" type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Global End</label>
+                <input id="rep-dist-end" type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+              </div>
+            </div>
+
+            <!-- Each Task Duration & Count (distribute mode) -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Each Task Duration</label>
+                <div class="flex gap-1.5">
+                  <input id="rep-dur-val" type="number" min="1" value="10" class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+                  <select id="rep-dur-unit" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none">
+                    <option value="days">Days</option>
+                    <option value="weeks">Weeks</option>
+                    <option value="months">Months</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Count (shown in 'distribute' mode) -->
+              <div id="rep-dist-count-field" class="hidden">
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Occurrences (N)</label>
+                <input id="rep-dist-count" type="number" min="2" max="50" value="4" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+              </div>
+
+              <!-- Stop Type (shown in 'interval' mode) -->
+              <div id="rep-stop-type-field">
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Stop Condition</label>
+                <select id="rep-stop-type" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none">
+                  <option value="count">After N occurrences</option>
+                  <option value="until">Until end date</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Stop Value for 'interval' mode -->
+            <div id="rep-stop-row" class="grid grid-cols-2 gap-2.5">
+              <div id="rep-stop-count-wrap">
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Occurrences (N)</label>
+                <input id="rep-count" type="number" min="2" max="50" value="4" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+              </div>
+              <div id="rep-stop-until-wrap" class="hidden">
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Until Date</label>
+                <input id="rep-until" type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none font-medium" />
+              </div>
+            </div>
+
+            <!-- Series Options -->
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5 pt-1">
+              <label class="flex items-center gap-1.5 text-slate-600 cursor-pointer">
+                <input id="rep-autonumber" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                <span>Auto-number titles (#1, #2...)</span>
+              </label>
+              <label class="flex items-center gap-1.5 text-slate-600 cursor-pointer">
+                <input id="rep-chain" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                <span>Chain dependencies</span>
+              </label>
+            </div>
+
+            <!-- Live Preview Badge -->
+            <div id="rep-preview" class="rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-2 text-[11px] text-blue-800 font-medium"></div>
+          </div>
+        </div>
+
+        <!-- Dependency -->
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-slate-600">Predecessor (Optional Dependency)</label>
+          <select id="task-predecessor" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none bg-white text-slate-800 text-xs">
+            <option value="">— None —</option>
+          </select>
+          <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-0.5">
+            <input id="task-lockdates" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>Lock dates (keep arrow, disable auto-shifting when predecessor moves)</span>
+          </label>
+        </div>
+
+        <!-- Actions -->
+        <div class="pt-2 flex items-center justify-between border-t border-slate-100">
+          <button type="button" id="btn-delete-task" class="hidden px-3 py-2 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition">
+            Delete
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" id="btn-cancel-task" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+            <button type="submit" id="btn-save-task" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm transition">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== TEAMS SLIDE-OVER DRAWER ==================== -->
+  <div id="teams-drawer" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex justify-end">
+    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">Teams / People in Charge</h2>
+          <p class="text-xs text-slate-500">Colors automatically sync with all assigned task chevrons.</p>
+        </div>
+        <button id="btn-close-teams" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Team List -->
+      <div id="teams-list" class="flex-1 overflow-y-auto p-5 space-y-2.5"></div>
+
+      <!-- Add New Team Form -->
+      <form id="add-team-form" class="p-5 border-t border-slate-200 bg-slate-50 space-y-3">
+        <div class="text-xs font-semibold text-slate-700">Add New Team / Person</div>
+        <div class="flex items-center gap-2">
+          <input id="new-team-color" type="color" value="#6366f1" class="w-9 h-9 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0" title="Pick team color" />
+          <input id="new-team-name" type="text" required placeholder="e.g. Architecture, QA, Security..." class="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none" />
+          <button type="submit" class="px-3.5 py-2 rounded-lg bg-[#3b6cc4] hover:bg-[#2f5ab0] text-white text-xs font-semibold shadow-sm transition">Add</button>
+        </div>
+        <!-- Curated Palette -->
+        <div class="flex items-center gap-1.5 flex-wrap" id="palette-swatches"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRMATION MODAL ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-800">Confirm Action</h3>
+      <p id="confirm-message" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="confirm-cancel" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+        <button id="confirm-ok" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LEGEND EDITOR MODAL ==================== -->
+  <div id="legend-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800">Edit Legend Descriptions</h3>
+        <button id="btn-close-legend-modal" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="legend-form" class="p-5 space-y-4 text-sm">
+        <div class="space-y-3">
+          <div class="flex items-center gap-3">
+            <svg class="w-6 h-6 shrink-0" viewBox="0 0 20 20">
+              <defs>
+                <pattern id="modal-hatch-swatch" width="6" height="6" patternUnits="userSpaceOnUse">
+                  <rect width="6" height="6" fill="#94a3b8" fill-opacity="0.88" />
+                  <path d="M 0 0 L 6 6 M 6 0 L 0 6" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.85" />
+                </pattern>
+              </defs>
+              <rect x="1" y="1" width="18" height="18" rx="4" fill="url(#modal-hatch-swatch)" stroke="#94a3b8" stroke-width="1" />
+            </svg>
+            <div class="flex-1">
+              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">Hatched Bar Label</label>
+              <input id="legend-hatched-input" type="text" placeholder="e.g. Critical path" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-xs text-slate-800 font-medium" />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="w-6 h-6 rounded-[4px] bg-slate-400 shrink-0 shadow-sm"></div>
+            <div class="flex-1">
+              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">Normal Bar Label</label>
+              <input id="legend-normal-input" type="text" placeholder="e.g. Normal path" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-xs text-slate-800 font-medium" />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <svg class="w-6 h-6 shrink-0 text-amber-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+            <div class="flex-1">
+              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">Milestone Label</label>
+              <input id="legend-milestone-input" type="text" placeholder="e.g. Milestone" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-xs text-slate-800 font-medium" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" id="btn-cancel-legend" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm transition">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toast-inner" class="bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2"></div>
+  </div>
+
+  <!-- ==================== DRAG-AND-DROP OVERLAY ==================== -->
+  <div id="drop-overlay" class="hidden fixed inset-0 bg-blue-600/15 backdrop-blur-[2px] border-4 border-dashed border-blue-500 z-50 flex items-center justify-center pointer-events-none">
+    <div class="bg-white px-6 py-4 rounded-2xl shadow-xl text-center">
+      <div class="text-sm font-bold text-slate-800">Drop file to load roadmap</div>
+      <div class="text-xs text-slate-500 mt-1">Supports MiniPlan .json, .svg, and .png exports</div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

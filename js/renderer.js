@@ -1,0 +1,599 @@
+import { DAY_MS, LAYOUT, LOCALES, SVG_FONT_FAMILY } from './constants.js';
+import { getState, saveState } from './state.js';
+import {
+  addDays,
+  escapeXml,
+  formatDate,
+  getContrastTextColor,
+  getISOWeek,
+  measureTextWidth,
+  parseDate,
+  sanitizeColor,
+  todayStr,
+  truncateTextToWidth
+} from './utils.js';
+
+// Cache geometry for interactive dragging
+export let currentGeometry = {
+  chartX: LAYOUT.LEFT_COL,
+  chartW: LAYOUT.WIDTH - LAYOUT.LEFT_COL - LAYOUT.RIGHT_PAD,
+  startMs: 0,
+  endMs: 1,
+  laneBounds: [],
+  taskRects: {}
+};
+
+export function dateToX(dateStr) {
+  const ms = parseDate(dateStr).getTime();
+  const ratio = (ms - currentGeometry.startMs) / (currentGeometry.endMs - currentGeometry.startMs);
+  return currentGeometry.chartX + ratio * currentGeometry.chartW;
+}
+
+export function xToDateStr(x) {
+  const ratio = (x - currentGeometry.chartX) / currentGeometry.chartW;
+  const ms = currentGeometry.startMs + ratio * (currentGeometry.endMs - currentGeometry.startMs);
+  const dt = new Date(ms);
+  return formatDate(new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate())));
+}
+
+export function buildHeaderBuckets(startStr, endStr, scale, locale = 'en') {
+  const loc = LOCALES[locale === 'fr' ? 'fr' : 'en'];
+  const start = parseDate(startStr);
+  const end = parseDate(endStr);
+  const tier1 = [];
+  const tier2 = [];
+  const majorLines = [];
+
+  if (scale === 'year') {
+    let y = start.getUTCFullYear();
+    const endY = end.getUTCFullYear();
+    while (y <= endY) {
+      const s = new Date(Date.UTC(y, 0, 1));
+      const e = new Date(Date.UTC(y + 1, 0, 1));
+      tier1.push({ label: String(y), start: s, end: e });
+      tier2.push({ label: 'S1', start: s, end: new Date(Date.UTC(y, 6, 1)) });
+      tier2.push({ label: 'S2', start: new Date(Date.UTC(y, 6, 1)), end: e });
+      majorLines.push(s);
+      y++;
+    }
+  } else if (scale === 'semester') {
+    let y = start.getUTCFullYear();
+    const endY = end.getUTCFullYear();
+    while (y <= endY) {
+      const s = new Date(Date.UTC(y, 0, 1));
+      const mid = new Date(Date.UTC(y, 6, 1));
+      const e = new Date(Date.UTC(y + 1, 0, 1));
+      tier1.push({ label: String(y), start: s, end: e });
+      tier2.push({ label: loc.s1, start: s, end: mid });
+      tier2.push({ label: loc.s2, start: mid, end: e });
+      majorLines.push(s, mid);
+      y++;
+    }
+  } else if (scale === 'month') {
+    let y = start.getUTCFullYear();
+    const endY = end.getUTCFullYear();
+    while (y <= endY) {
+      const ys = new Date(Date.UTC(y, 0, 1));
+      const ye = new Date(Date.UTC(y + 1, 0, 1));
+      tier1.push({ label: String(y), start: ys, end: ye });
+      majorLines.push(ys, new Date(Date.UTC(y, 6, 1)));
+      for (let m = 0; m < 12; m++) {
+        const ms = new Date(Date.UTC(y, m, 1));
+        const me = new Date(Date.UTC(y, m + 1, 1));
+        if (me > start && ms <= end) {
+          tier2.push({ label: loc.months[m], start: ms, end: me });
+        }
+      }
+      y++;
+    }
+  } else if (scale === 'week') {
+    // Tier 1: Months, Tier 2: ISO Weeks
+    let curM = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    while (curM <= end) {
+      const nextM = new Date(Date.UTC(curM.getUTCFullYear(), curM.getUTCMonth() + 1, 1));
+      tier1.push({ label: `${loc.months[curM.getUTCMonth()]} ${curM.getUTCFullYear()}`, start: new Date(curM), end: nextM });
+      majorLines.push(new Date(curM));
+      curM = nextM;
+    }
+    // Align to Monday
+    let curW = new Date(start);
+    const day = curW.getUTCDay() || 7;
+    curW.setUTCDate(curW.getUTCDate() - (day - 1));
+    while (curW <= end) {
+      const nextW = new Date(curW.getTime() + 7 * DAY_MS);
+      tier2.push({ label: `W${getISOWeek(curW)}`, start: new Date(curW), end: nextW });
+      curW = nextW;
+    }
+  } else {
+    // Day scale: Tier 1 = Months, Tier 2 = Days
+    let curM = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    while (curM <= end) {
+      const nextM = new Date(Date.UTC(curM.getUTCFullYear(), curM.getUTCMonth() + 1, 1));
+      tier1.push({ label: `${loc.months[curM.getUTCMonth()]} ${curM.getUTCFullYear()}`, start: new Date(curM), end: nextM });
+      majorLines.push(new Date(curM));
+      curM = nextM;
+    }
+    let curD = new Date(start);
+    while (curD <= end) {
+      const nextD = new Date(curD.getTime() + DAY_MS);
+      tier2.push({ label: String(curD.getUTCDate()), start: new Date(curD), end: nextD });
+      curD = nextD;
+    }
+  }
+  return { tier1, tier2, majorLines };
+}
+
+export function packTasksIntoRows(tasks) {
+  const overlaps = (a, b) => {
+    const aStart = parseDate(a.start).getTime();
+    const aEnd = parseDate(a.end).getTime();
+    const bStart = parseDate(b.start).getTime();
+    const bEnd = parseDate(b.end).getTime();
+    return !(aEnd < bStart || aStart > bEnd);
+  };
+
+  // Group tasks sharing a seriesId into non-overlapping packing units
+  // so all occurrences of a series stay on the same horizontal row.
+  const seriesBuckets = new Map();
+  const units = [];
+
+  for (const task of tasks) {
+    if (task.seriesId) {
+      if (!seriesBuckets.has(task.seriesId)) seriesBuckets.set(task.seriesId, []);
+      seriesBuckets.get(task.seriesId).push(task);
+    } else {
+      units.push([task]);
+    }
+  }
+
+  for (const bucket of seriesBuckets.values()) {
+    bucket.sort((a, b) => parseDate(a.start) - parseDate(b.start));
+    const subRows = [];
+    for (const task of bucket) {
+      let placed = false;
+      for (const sr of subRows) {
+        if (!sr.some(existing => overlaps(existing, task))) {
+          sr.push(task);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) subRows.push([task]);
+    }
+    for (const sr of subRows) {
+      units.push(sr);
+    }
+  }
+
+  // Sort packing units by earliest start date
+  units.sort((uA, uB) => parseDate(uA[0].start) - parseDate(uB[0].start));
+
+  const rows = [];
+  for (const unit of units) {
+    let placed = false;
+    for (const row of rows) {
+      const hasConflict = unit.some(t => row.some(existing => overlaps(existing, t)));
+      if (!hasConflict) {
+        row.push(...unit);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      rows.push([...unit]);
+    }
+  }
+
+  // Keep items inside each row ordered left-to-right
+  for (const row of rows) {
+    row.sort((a, b) => parseDate(a.start) - parseDate(b.start));
+  }
+  return rows;
+}
+
+export function buildChevronPath(x, y, w, h) {
+  const tip = Math.min(14, Math.max(6, w * 0.28));
+  const safeW = Math.max(w, tip + 4);
+  return `M ${x.toFixed(1)},${y.toFixed(1)} ` +
+         `L ${(x + safeW - tip).toFixed(1)},${y.toFixed(1)} ` +
+         `L ${(x + safeW).toFixed(1)},${(y + h / 2).toFixed(1)} ` +
+         `L ${(x + safeW - tip).toFixed(1)},${(y + h).toFixed(1)} ` +
+         `L ${x.toFixed(1)},${(y + h).toFixed(1)} Z`;
+}
+
+export function renderMilestoneIconSvg(icon, cx, cy, color) {
+  const stroke = '#ffffff';
+  if (icon === 'pin') {
+    return `<g transform="translate(${(cx - 10).toFixed(1)}, ${(cy - 12).toFixed(1)}) scale(0.85)">
+      <path class="milestone-icon-shape" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z" fill="${color}" stroke="${stroke}" stroke-width="1.4" filter="url(#bar-shadow)" />
+    </g>`;
+  }
+  if (icon === 'dot') {
+    return `<circle class="milestone-icon-shape" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7.5" fill="${color}" stroke="${stroke}" stroke-width="2" filter="url(#bar-shadow)" />`;
+  }
+  if (icon === 'diamond') {
+    return `<polygon class="milestone-icon-shape" points="${cx.toFixed(1)},${(cy - 9).toFixed(1)} ${(cx + 9).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 9).toFixed(1)} ${(cx - 9).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="${stroke}" stroke-width="1.5" filter="url(#bar-shadow)" />`;
+  }
+  // Default: star
+  return `<g transform="translate(${(cx - 10).toFixed(1)}, ${(cy - 10).toFixed(1)}) scale(0.84)">
+    <path class="milestone-icon-shape" d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="${color}" stroke="${stroke}" stroke-width="1.3" filter="url(#bar-shadow)" />
+  </g>`;
+}
+
+export function packGlobalMilestones(milestones) {
+  const sorted = [...milestones].sort((a, b) => parseDate(a.start) - parseDate(b.start));
+  const rows = [];
+  for (const ms of sorted) {
+    const cx = dateToX(ms.start);
+    const labelW = ms.title ? measureTextWidth(ms.title, 11.5, 600) + 24 : 24;
+    const msLeft = cx - 12;
+    const msRight = cx + labelW;
+    let placed = false;
+    for (const row of rows) {
+      const last = row[row.length - 1];
+      if (msLeft > last.right + 10) {
+        row.push({ ms, cx, right: msRight });
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      rows.push([{ ms, cx, right: msRight }]);
+    }
+  }
+  return rows;
+}
+
+export function renderTimeline(options = {}) {
+  const { save = true, syncToolbar = true, onSyncToolbar = null } = options;
+  const state = getState();
+  if (!state) return;
+
+  const locale = state.locale === 'fr' ? 'fr' : 'en';
+  const loc = LOCALES[locale];
+  const svg = document.getElementById('timeline-svg');
+  const chartX = LAYOUT.LEFT_COL;
+  const chartW = LAYOUT.WIDTH - LAYOUT.LEFT_COL - LAYOUT.RIGHT_PAD;
+  const startMs = parseDate(state.rangeStart).getTime();
+  const endMs = parseDate(state.rangeEnd).getTime() + DAY_MS;
+
+  currentGeometry = {
+    chartX,
+    chartW,
+    startMs,
+    endMs: Math.max(endMs, startMs + DAY_MS),
+    laneBounds: [],
+    taskRects: {}
+  };
+
+  const titleText = (state.title || '').trim();
+  const titleOffset = titleText ? LAYOUT.TITLE_H : 0;
+
+  // Global milestones (teamId === '')
+  const globalMilestones = state.tasks.filter(t => t.type === 'milestone' && !t.teamId);
+  const msRows = packGlobalMilestones(globalMilestones);
+  const msTrackY = LAYOUT.TOP_PAD + titleOffset + LAYOUT.HEADER_H + 20;
+  const msRowH = 26;
+  const msTrackH = Math.max(30, msRows.length * msRowH + 8);
+
+  // Compute lane heights & sub-rows
+  let cursorY = msTrackY + msTrackH + 10;
+  const laneLayouts = state.teams.map(team => {
+    const teamItems = state.tasks.filter(t => t.teamId === team.id);
+    const rows = packTasksIntoRows(teamItems);
+    const numRows = Math.max(1, rows.length);
+    const contentH = numRows * LAYOUT.SUBROW_H + (numRows - 1) * LAYOUT.SUBROW_GAP;
+    const laneH = Math.max(LAYOUT.MIN_LANE_H, contentH + LAYOUT.LANE_PAD_Y * 2);
+    const layout = { team, rows, y: cursorY, h: laneH, contentH };
+    currentGeometry.laneBounds.push({ teamId: team.id, y: cursorY, h: laneH });
+    cursorY += laneH + 10;
+    return layout;
+  });
+
+  const gridBottomY = cursorY + 6;
+  const totalHeight = gridBottomY + (state.showLegend ? LAYOUT.LEGEND_H : 16);
+
+  svg.setAttribute('viewBox', `0 0 ${LAYOUT.WIDTH} ${totalHeight}`);
+  svg.setAttribute('width', LAYOUT.WIDTH);
+  svg.setAttribute('height', totalHeight);
+
+  const parts = [];
+
+  // 1. DEFS (Drop shadows + Hatched patterns per team + Arrowhead + ClipPath)
+  parts.push(`<defs>`);
+  parts.push(`
+    <filter id="bar-shadow" x="-6%" y="-12%" width="114%" height="135%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.14"/>
+    </filter>
+    <filter id="bar-shadow-hover" x="-6%" y="-12%" width="114%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#0f172a" flood-opacity="0.24"/>
+    </filter>
+    <clipPath id="chart-clip">
+      <rect x="${chartX}" y="${LAYOUT.TOP_PAD + titleOffset}" width="${chartW}" height="${totalHeight}" />
+    </clipPath>
+    <marker id="dep-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b" />
+    </marker>
+  `);
+
+  // Cross-hatch pattern for each team + generic gray for legend
+  const hatchColors = [...state.teams.map(t => ({ id: t.id, color: sanitizeColor(t.color, '#3b6cc4') })), { id: 'legend', color: '#94a3b8' }];
+  for (const hc of hatchColors) {
+    parts.push(`
+      <pattern id="hatch-${escapeXml(hc.id)}" width="8" height="8" patternUnits="userSpaceOnUse">
+        <rect width="8" height="8" fill="${escapeXml(hc.color)}" fill-opacity="0.88" />
+        <path d="M 0 0 L 8 8 M 8 0 L 0 8" stroke="#ffffff" stroke-width="1.35" stroke-opacity="0.82" />
+      </pattern>
+    `);
+  }
+  parts.push(`</defs>`);
+
+  // White canvas background (so PNG/SVG exports have crisp white slide background)
+  parts.push(`<rect x="0" y="0" width="${LAYOUT.WIDTH}" height="${totalHeight}" fill="#ffffff" />`);
+
+  // 1B. ROADMAP TITLE (Included in SVG & PNG/SVG exports)
+  if (titleText) {
+    const displayRoadmapTitle = truncateTextToWidth(titleText, LAYOUT.WIDTH - 32, 18, 700);
+    parts.push(`<text x="16" y="${LAYOUT.TOP_PAD + 16}" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="18" font-weight="700">${escapeXml(displayRoadmapTitle)}</text>`);
+  }
+
+  // 2. HEADER (2-Tier Calendar)
+  const { tier1, tier2, majorLines } = buildHeaderBuckets(state.rangeStart, state.rangeEnd, state.scale, locale);
+  const hY1 = LAYOUT.TOP_PAD + titleOffset;
+  const hH1 = 36;
+  const hY2 = hY1 + hH1 + 2;
+  const hH2 = 34;
+
+  // Vertical dashed divider lines at major period boundaries
+  parts.push(`<g class="major-grid-lines" clip-path="url(#chart-clip)">`);
+  for (const dt of majorLines) {
+    const lx = dateToX(formatDate(dt));
+    if (lx > chartX + 1 && lx < chartX + chartW - 1) {
+      parts.push(`<line x1="${lx.toFixed(1)}" y1="${hY2 + hH2}" x2="${lx.toFixed(1)}" y2="${gridBottomY}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4,4" />`);
+    }
+  }
+  // Right boundary dashed line
+  parts.push(`<line x1="${(chartX + chartW - 1).toFixed(1)}" y1="${hY2 + hH2}" x2="${(chartX + chartW - 1).toFixed(1)}" y2="${gridBottomY}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4,4" />`);
+  parts.push(`</g>`);
+
+  // Render Tier 1
+  parts.push(`<g class="header-tier-1" clip-path="url(#chart-clip)">`);
+  for (const b of tier1) {
+    const x1 = Math.max(chartX, dateToX(formatDate(b.start)));
+    const x2 = Math.min(chartX + chartW, dateToX(formatDate(b.end)));
+    const w = x2 - x1;
+    if (w <= 1) continue;
+    parts.push(`<rect x="${x1.toFixed(1)}" y="${hY1}" width="${w.toFixed(1)}" height="${hH1}" fill="#3b6cc4" stroke="#ffffff" stroke-width="1.5" />`);
+    if (w > 28) {
+      parts.push(`<text x="${(x1 + w / 2).toFixed(1)}" y="${hY1 + hH1 / 2 + 1}" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="700">${escapeXml(b.label)}</text>`);
+    }
+  }
+  parts.push(`</g>`);
+
+  // Render Tier 2
+  parts.push(`<g class="header-tier-2" clip-path="url(#chart-clip)">`);
+  for (const b of tier2) {
+    const x1 = Math.max(chartX, dateToX(formatDate(b.start)));
+    const x2 = Math.min(chartX + chartW, dateToX(formatDate(b.end)));
+    const w = x2 - x1;
+    if (w <= 1) continue;
+    parts.push(`<rect x="${x1.toFixed(1)}" y="${hY2}" width="${w.toFixed(1)}" height="${hH2}" fill="#d9e2f3" stroke="#ffffff" stroke-width="1.5" />`);
+    if (w > 18) {
+      const fontSize = w < 30 ? 10 : 12.5;
+      parts.push(`<text x="${(x1 + w / 2).toFixed(1)}" y="${hY2 + hH2 / 2 + 1}" text-anchor="middle" dominant-baseline="middle" fill="#1e293b" font-family="${SVG_FONT_FAMILY}" font-size="${fontSize}" font-weight="500">${escapeXml(b.label)}</text>`);
+    }
+  }
+  parts.push(`</g>`);
+
+  // 2B. GLOBAL MILESTONE TRACK BACKGROUND
+  parts.push(`
+    <g class="milestone-track-bg">
+      <rect class="ms-track-hit" x="${chartX}" y="${msTrackY}" width="${chartW}" height="${msTrackH}" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+      <text x="16" y="${(msTrackY + msTrackH / 2 + 1).toFixed(1)}" dominant-baseline="middle" fill="#64748b" font-family="${SVG_FONT_FAMILY}" font-size="11" font-weight="600" letter-spacing="0.04em">${escapeXml(loc.milestones)}</text>
+    </g>
+  `);
+
+  // 2C. FULL-HEIGHT MILESTONE VERTICAL GUIDE LINES
+  parts.push(`<g class="milestone-vlines" clip-path="url(#chart-clip)" pointer-events="none">`);
+  for (const ms of state.tasks.filter(t => t.type === 'milestone' && t.verticalLine)) {
+    const mx = dateToX(ms.start);
+    const team = state.teams.find(tm => tm.id === ms.teamId);
+    const col = sanitizeColor(team ? team.color : ms.color, '#d97706');
+    parts.push(`<line x1="${mx.toFixed(1)}" y1="${msTrackY}" x2="${mx.toFixed(1)}" y2="${gridBottomY}" stroke="${escapeXml(col)}" stroke-width="1.3" stroke-opacity="0.55" stroke-dasharray="4,3" />`);
+  }
+  parts.push(`</g>`);
+
+  // 3. SWIMLANES (Left Team Box + Horizontal Guide Line)
+  for (const lane of laneLayouts) {
+    const midY = lane.y + lane.h / 2;
+    const boxW = 138;
+    const boxH = 38;
+    const boxX = 16;
+    const boxY = midY - boxH / 2;
+    const teamColor = sanitizeColor(lane.team.color, '#3b6cc4');
+    const safeTeamId = escapeXml(lane.team.id);
+    const displayTeamName = truncateTextToWidth(lane.team.name, boxW - 16, 14, 500);
+
+    // Clickable lane background for double-click to add task
+    parts.push(`
+      <g class="swimlane-row">
+        <rect class="lane-bg" data-team-id="${safeTeamId}" x="${chartX}" y="${lane.y}" width="${chartW}" height="${lane.h}" fill="transparent" />
+        <line x1="${boxX + boxW}" y1="${midY.toFixed(1)}" x2="${(chartX + chartW).toFixed(1)}" y2="${midY.toFixed(1)}" stroke="${escapeXml(teamColor)}" stroke-width="1.3" stroke-opacity="0.7" />
+        <rect x="${boxX}" y="${boxY.toFixed(1)}" width="${boxW}" height="${boxH}" rx="2" fill="#ffffff" stroke="${escapeXml(teamColor)}" stroke-width="1.8" />
+        <text x="${(boxX + boxW / 2).toFixed(1)}" y="${(midY + 1).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="500">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>
+      </g>
+    `);
+  }
+
+  // 4. TASK CHEVRONS & TEAM MILESTONES
+  parts.push(`<g class="tasks-layer" clip-path="url(#chart-clip)">`);
+  for (const lane of laneLayouts) {
+    const startY = lane.y + (lane.h - lane.contentH) / 2;
+    const teamColor = sanitizeColor(lane.team.color, '#3b6cc4');
+    const safeTeamId = escapeXml(lane.team.id);
+    lane.rows.forEach((row, rIdx) => {
+      const barY = startY + rIdx * (LAYOUT.SUBROW_H + LAYOUT.SUBROW_GAP);
+      for (const task of row) {
+        const safeTaskId = escapeXml(task.id);
+        if (task.type === 'milestone') {
+          const cx = dateToX(task.start);
+          const cy = barY + LAYOUT.SUBROW_H / 2;
+          currentGeometry.taskRects[task.id] = { x: cx - 10, y: cy - 10, w: 20, h: 20 };
+
+          parts.push(`<g class="svg-milestone-group" data-task-id="${safeTaskId}">`);
+          parts.push(renderMilestoneIconSvg(task.icon, cx, cy, escapeXml(teamColor)));
+          if (task.title) {
+            parts.push(`<text x="${(cx + 13).toFixed(1)}" y="${(cy + 1).toFixed(1)}" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="11.5" font-weight="600" pointer-events="none">${escapeXml(task.title)}</text>`);
+          }
+          parts.push(`</g>`);
+          continue;
+        }
+
+        const rawX1 = dateToX(task.start);
+        const rawX2 = dateToX(addDays(task.end, 1)); // inclusive end
+        const w = Math.max(18, rawX2 - rawX1);
+        const barH = LAYOUT.SUBROW_H;
+
+        // Save rect for dependency arrows
+        currentGeometry.taskRects[task.id] = { x: rawX1, y: barY, w, h: barH };
+
+        const isCritical = task.style === 'critical';
+        const fillAttr = isCritical ? `url(#hatch-${safeTeamId})` : escapeXml(teamColor);
+        const strokeAttr = isCritical ? escapeXml(teamColor) : 'none';
+        const strokeW = isCritical ? '1' : '0';
+        const textColor = isCritical ? '#0f172a' : getContrastTextColor(teamColor);
+        const pathD = buildChevronPath(rawX1, barY, w, barH);
+
+        parts.push(`<g class="svg-task-group" data-task-id="${safeTaskId}">`);
+        if (task.title) {
+          parts.push(`<title>${escapeXml(task.title)} (${escapeXml(task.start)} → ${escapeXml(task.end)})</title>`);
+        }
+        parts.push(`<path class="task-chevron-shape" d="${pathD}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}" filter="url(#bar-shadow)" />`);
+
+        // Task Label
+        const displayTitle = task.title ? truncateTextToWidth(task.title, w - 22, 12, 600) : '';
+        if (displayTitle) {
+          const labelX = rawX1 + (w - 8) / 2;
+          const labelY = barY + barH / 2 + 1;
+          if (isCritical) {
+            const approxW = Math.min(w - 18, measureTextWidth(displayTitle, 12, 600) + 14);
+            parts.push(`<rect x="${(labelX - approxW / 2).toFixed(1)}" y="${(barY + 7).toFixed(1)}" width="${approxW.toFixed(1)}" height="${barH - 14}" rx="4" fill="#ffffff" fill-opacity="0.88" />`);
+          }
+          parts.push(`<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${textColor}" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="600" pointer-events="none">${escapeXml(displayTitle)}</text>`);
+        }
+
+        // Left & Right Resize Handles (visible on hover)
+        parts.push(`<rect class="svg-resize-handle" data-resize="left" data-task-id="${safeTaskId}" x="${rawX1.toFixed(1)}" y="${barY.toFixed(1)}" width="8" height="${barH}" fill="#ffffff" fill-opacity="0.45" rx="2" />`);
+        parts.push(`<rect class="svg-resize-handle" data-resize="right" data-task-id="${safeTaskId}" x="${(rawX1 + w - 10).toFixed(1)}" y="${barY.toFixed(1)}" width="10" height="${barH}" fill="#ffffff" fill-opacity="0.45" rx="2" />`);
+
+        parts.push(`</g>`);
+      }
+    });
+  }
+  parts.push(`</g>`);
+
+  // 4B. GLOBAL MILESTONES ON TOP TRACK
+  parts.push(`<g class="global-milestones-layer" clip-path="url(#chart-clip)">`);
+  msRows.forEach((row, rIdx) => {
+    const cy = msTrackY + 16 + rIdx * msRowH;
+    for (const item of row) {
+      const ms = item.ms;
+      const cx = item.cx;
+      const col = sanitizeColor(ms.color, '#d97706');
+      const safeMsId = escapeXml(ms.id);
+      currentGeometry.taskRects[ms.id] = { x: cx - 10, y: cy - 10, w: 20, h: 20 };
+
+      parts.push(`<g class="svg-milestone-group" data-task-id="${safeMsId}">`);
+      parts.push(renderMilestoneIconSvg(ms.icon, cx, cy, escapeXml(col)));
+      if (ms.title) {
+        const alignRight = cx > chartX + chartW - 140;
+        const tx = alignRight ? cx - 13 : cx + 13;
+        const anchor = alignRight ? 'end' : 'start';
+        parts.push(`<text x="${tx.toFixed(1)}" y="${(cy + 1).toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="#1e293b" font-family="${SVG_FONT_FAMILY}" font-size="11.5" font-weight="600" pointer-events="none">${escapeXml(ms.title)}</text>`);
+      }
+      parts.push(`</g>`);
+    }
+  });
+  parts.push(`</g>`);
+
+  // 5. DEPENDENCY ARROWS (Optional Toggle)
+  if (state.showDependencies) {
+    parts.push(`<g class="dependencies-layer" clip-path="url(#chart-clip)" pointer-events="none">`);
+    for (const task of state.tasks) {
+      if (!task.predecessorId) continue;
+      const fromRect = currentGeometry.taskRects[task.predecessorId];
+      const toRect = currentGeometry.taskRects[task.id];
+      if (!fromRect || !toRect) continue;
+
+      const x1 = fromRect.x + fromRect.w;
+      const y1 = fromRect.y + fromRect.h / 2;
+      const x2 = toRect.x;
+      const y2 = toRect.y + toRect.h / 2;
+
+      let d;
+      if (Math.abs(y1 - y2) < 2 && x2 >= x1 - 4) {
+        d = `M ${x1.toFixed(1)},${y1.toFixed(1)} L ${(x2 - 2).toFixed(1)},${y2.toFixed(1)}`;
+      } else {
+        const midX = x2 > x1 + 14 ? (x1 + x2) / 2 : x1 + 10;
+        d = `M ${x1.toFixed(1)},${y1.toFixed(1)} L ${midX.toFixed(1)},${y1.toFixed(1)} L ${midX.toFixed(1)},${y2.toFixed(1)} L ${(x2 - 2).toFixed(1)},${y2.toFixed(1)}`;
+      }
+      parts.push(`<path d="${d}" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#dep-arrow)" />`);
+    }
+    parts.push(`</g>`);
+  }
+
+  // 6. TODAY VERTICAL BAR (Optional Toggle)
+  if (state.showToday) {
+    const today = todayStr();
+    const tx = dateToX(today);
+    if (tx >= chartX && tx <= chartX + chartW) {
+      const todayLabelW = Math.max(48, Math.ceil(measureTextWidth(loc.today, 9.5, 700) + 14));
+      const badgeY = hY2 + hH2 + 3;
+      parts.push(`<g class="today-marker-layer" pointer-events="none">`);
+      parts.push(`<line x1="${tx.toFixed(1)}" y1="${hY2 + hH2}" x2="${tx.toFixed(1)}" y2="${gridBottomY}" stroke="#ef4444" stroke-width="2" stroke-dasharray="5,3" />`);
+      parts.push(`<rect x="${(tx - todayLabelW / 2).toFixed(1)}" y="${badgeY.toFixed(1)}" width="${todayLabelW}" height="16" rx="4" fill="#ef4444" />`);
+      parts.push(`<text x="${tx.toFixed(1)}" y="${(badgeY + 8.5).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="${SVG_FONT_FAMILY}" font-size="9.5" font-weight="700">${escapeXml(loc.today)}</text>`);
+      parts.push(`</g>`);
+    }
+  }
+
+  // 7. LEGEND (Bottom Right, dynamically spaced & clickable to edit)
+  if (state.showLegend) {
+    const labels = state.legendLabels || loc.legend;
+    const lHatched = labels.hatched || '';
+    const lNormal = labels.normal || '';
+    const lMilestone = labels.milestone || '';
+
+    const estTextW = (txt) => Math.max(32, measureTextWidth(txt, 12, 500));
+    const itemGap = 24;
+    const w1 = 26 + estTextW(lHatched);
+    const w2 = 26 + estTextW(lNormal);
+    const w3 = 26 + estTextW(lMilestone);
+    const totalLegW = w1 + itemGap + w2 + itemGap + w3;
+
+    const legY = gridBottomY + 14;
+    const legX = Math.max(LAYOUT.LEFT_COL, LAYOUT.WIDTH - LAYOUT.RIGHT_PAD - totalLegW);
+    const x1 = legX;
+    const x2 = x1 + w1 + itemGap;
+    const x3 = x2 + w2 + itemGap;
+
+    parts.push(`
+      <g class="legend-layer">
+        <title>Click to edit legend descriptions</title>
+        <rect class="legend-hit-bg" x="${(legX - 10).toFixed(1)}" y="${(legY - 6).toFixed(1)}" width="${(totalLegW + 20).toFixed(1)}" height="30" rx="6" fill="transparent" stroke="transparent" stroke-width="1" />
+        <rect x="${x1.toFixed(1)}" y="${legY}" width="18" height="18" rx="4" fill="url(#hatch-legend)" stroke="#94a3b8" stroke-width="1" filter="url(#bar-shadow)" />
+        <text x="${(x1 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="#334155" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lHatched)}</text>
+        <rect x="${x2.toFixed(1)}" y="${legY}" width="18" height="18" rx="4" fill="#94a3b8" filter="url(#bar-shadow)" />
+        <text x="${(x2 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="#334155" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lNormal)}</text>
+        <g transform="translate(${x3.toFixed(1)}, ${legY - 1}) scale(0.8)">
+          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="#d97706" />
+        </g>
+        <text x="${(x3 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="#334155" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lMilestone)}</text>
+      </g>
+    `);
+  }
+
+  svg.innerHTML = parts.join('\n');
+  if (syncToolbar && onSyncToolbar) onSyncToolbar();
+  if (save) saveState();
+}

@@ -1,0 +1,60 @@
+/* Rebuild command: npx --yes tailwindcss@3 -i styles.input.css -o styles.css --content "./index.html,./js/*.js" --minify */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.svg-task-group {
+  cursor: grab;
+  user-select: none;
+}
+.svg-task-group:active {
+  cursor: grabbing;
+}
+.svg-resize-handle {
+  cursor: ew-resize;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.svg-task-group:hover .svg-resize-handle {
+  opacity: 1;
+}
+.svg-task-group:hover .task-chevron-shape {
+  filter: url(#bar-shadow-hover);
+}
+.svg-milestone-group {
+  cursor: grab;
+  user-select: none;
+}
+.svg-milestone-group:active {
+  cursor: grabbing;
+}
+.svg-milestone-group:hover .milestone-icon-shape {
+  filter: url(#bar-shadow-hover);
+}
+.legend-layer {
+  cursor: pointer;
+}
+.legend-layer:hover .legend-hit-bg {
+  fill: #f8fafc;
+  stroke: #cbd5e1;
+}
