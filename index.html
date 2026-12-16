@@ -10,110 +10,136 @@
 <body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden select-none">
 
   <!-- ==================== TOP TOOLBAR ==================== -->
-  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm z-20">
-    <!-- Left: Brand + Editable Title -->
-    <div class="flex items-center gap-3 min-w-0">
-      <div class="flex items-center gap-2 shrink-0">
-        <img src="./favicon.svg" alt="MiniPlan" class="w-8 h-8 shrink-0" />
-        <span class="font-bold text-slate-900 tracking-tight hidden sm:inline">MiniPlan</span>
+  <header class="bg-white border-b border-slate-200 shadow-sm z-20">
+    <!-- Primary Bar: Brand, Title, Create & Export Actions -->
+    <div class="px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Left: Brand + Editable Title -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center gap-2 shrink-0">
+          <img src="./favicon.svg" alt="MiniPlan" class="w-8 h-8 shrink-0" />
+          <span class="font-bold text-slate-900 tracking-tight hidden sm:inline">MiniPlan</span>
+        </div>
+        <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+        <input
+          id="chart-title-input"
+          type="text"
+          value="Product Launch Roadmap 2026–2027"
+          class="text-sm sm:text-base font-semibold text-slate-800 bg-transparent hover:bg-slate-100 focus:bg-white focus:ring-2 focus:ring-blue-500/30 focus:outline-none rounded-md px-2 py-1 w-44 sm:w-72 truncate transition"
+          title="Click to edit roadmap title"
+        />
       </div>
-      <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
-      <input
-        id="chart-title-input"
-        type="text"
-        value="Project Roadmap 2026–2027"
-        class="text-sm sm:text-base font-semibold text-slate-800 bg-transparent hover:bg-slate-100 focus:bg-white focus:ring-2 focus:ring-blue-500/30 focus:outline-none rounded-md px-2 py-1 w-44 sm:w-64 truncate transition"
-        title="Click to edit roadmap title"
-      />
+
+      <!-- Right: Create & Utility Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Create Group -->
+        <div class="flex items-center gap-1.5">
+          <button id="btn-add-task" class="inline-flex items-center gap-1.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            <span>Task</span>
+          </button>
+
+          <button id="btn-add-milestone" class="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition" title="Add Single-Day Milestone">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+            <span class="hidden sm:inline">Milestone</span>
+          </button>
+
+          <button id="btn-manage-teams" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span class="hidden sm:inline">Teams</span>
+          </button>
+        </div>
+
+        <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+
+        <!-- Utility & Output Group -->
+        <div class="flex items-center gap-1.5">
+          <button id="btn-undo" disabled class="inline-flex items-center justify-center bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 text-xs font-semibold p-1.5 rounded-lg shadow-sm transition" title="Undo (Ctrl+Z)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5m-5 5l5 5"/></svg>
+          </button>
+
+          <button id="btn-open-onboarding" class="inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 border border-slate-200 text-xs font-bold w-7 h-7 rounded-lg shadow-sm transition" title="Quick Start Guide">
+            ?
+          </button>
+
+          <!-- Export / Import Dropdown -->
+          <div class="relative">
+            <button id="btn-io-menu" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Export / Share</span>
+            </button>
+
+            <div id="io-dropdown" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 text-xs">
+              <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Editable Slide Exports</div>
+              <button id="act-export-png" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+                <span>Export PNG (2x High-DPI)</span>
+                <span class="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-semibold">Editable</span>
+              </button>
+              <button id="act-export-svg" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
+                <span>Export SVG Vector</span>
+                <span class="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-semibold">Editable</span>
+              </button>
+
+              <div class="my-1 border-t border-slate-100"></div>
+              <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Data &amp; Sharing</div>
+              <button id="act-share-link" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+                <span>Copy Shareable URL Link</span>
+              </button>
+              <button id="act-export-json" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+                <span>Export JSON File</span>
+              </button>
+              <button id="act-import-file" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
+                <span>Import JSON / SVG / PNG...</span>
+              </button>
+
+              <div class="my-1 border-t border-slate-100"></div>
+              <button id="act-reset-demo" class="w-full text-left px-3 py-2 hover:bg-red-50 text-red-600 font-medium">
+                Reset to Showcase Roadmap
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- Center: Scale & Date Range -->
-    <div class="flex flex-wrap items-center gap-2">
-      <!-- Scale Switcher -->
-      <div class="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200" id="scale-switcher">
-        <button data-scale="year" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Year</button>
-        <button data-scale="semester" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Sem</button>
-        <button data-scale="month" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Month</button>
-        <button data-scale="week" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Week</button>
-        <button data-scale="day" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Day</button>
+    <!-- Secondary Strip: Scale, Timeline Window, Display Toggles -->
+    <div class="bg-slate-50/90 border-t border-slate-200/80 px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <!-- Scale Section -->
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Scale</span>
+          <div class="inline-flex bg-white p-0.5 rounded-lg border border-slate-200" id="scale-switcher">
+            <button data-scale="year" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Year</button>
+            <button data-scale="semester" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Sem</button>
+            <button data-scale="month" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Month</button>
+            <button data-scale="week" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Week</button>
+            <button data-scale="day" class="scale-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Day</button>
+          </div>
+        </div>
+
+        <!-- Timeline Window Section -->
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Timeline</span>
+          <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs">
+            <input id="range-start" type="date" class="bg-transparent text-slate-700 font-medium focus:outline-none w-[108px]" title="Timeline Start Date" />
+            <span class="text-slate-400">→</span>
+            <input id="range-end" type="date" class="bg-transparent text-slate-700 font-medium focus:outline-none w-[108px]" title="Timeline End Date" />
+            <button id="btn-fit-range" class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200/70 text-slate-600 font-medium transition" title="Fit timeline range to tasks">Fit</button>
+          </div>
+        </div>
       </div>
 
-      <!-- Date Range -->
-      <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs">
-        <input id="range-start" type="date" class="bg-transparent text-slate-700 font-medium focus:outline-none w-[108px]" title="Timeline Start Date" />
-        <span class="text-slate-400">→</span>
-        <input id="range-end" type="date" class="bg-transparent text-slate-700 font-medium focus:outline-none w-[108px]" title="Timeline End Date" />
-        <button id="btn-fit-range" class="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-medium transition" title="Fit timeline range to tasks">Fit</button>
-      </div>
-
-      <!-- View Toggles -->
-      <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-0.5 text-xs">
-        <button id="toggle-today" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Today Marker">Today</button>
-        <button id="toggle-arrows" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Dependency Arrows">Arrows</button>
-        <button id="toggle-legend" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Legend">Legend</button>
-        <button id="btn-edit-legend" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-white transition" title="Edit Legend Descriptions">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-        </button>
-        <div class="h-3.5 w-px bg-slate-200 mx-0.5"></div>
-        <button id="toggle-locale" class="px-2 py-1 rounded-md font-semibold bg-white text-slate-700 shadow-sm hover:bg-slate-100 transition" title="Toggle canvas language (EN / FR)">EN</button>
-      </div>
-    </div>
-
-    <!-- Right: Primary Actions -->
-    <div class="flex items-center gap-2">
-      <button id="btn-add-task" class="inline-flex items-center gap-1.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-        <span>Task</span>
-      </button>
-
-      <button id="btn-add-milestone" class="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition" title="Add Single-Day Milestone">
-        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
-        <span class="hidden sm:inline">Milestone</span>
-      </button>
-
-      <button id="btn-manage-teams" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
-        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-        <span class="hidden sm:inline">Teams</span>
-      </button>
-
-      <button id="btn-undo" disabled class="inline-flex items-center justify-center bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 text-xs font-semibold p-1.5 rounded-lg shadow-sm transition" title="Undo (Ctrl+Z)">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5m-5 5l5 5"/></svg>
-      </button>
-
-      <!-- Export / Import Dropdown -->
-      <div class="relative">
-        <button id="btn-io-menu" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          <span>Export / Share</span>
-        </button>
-
-        <div id="io-dropdown" class="hidden absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40 text-xs">
-          <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Editable Slide Exports</div>
-          <button id="act-export-png" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
-            <span>Export PNG (2x High-DPI)</span>
-            <span class="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-semibold">Editable</span>
+      <!-- Display Toggles Section -->
+      <div class="flex items-center gap-2">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Display</span>
+        <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
+          <button id="toggle-today" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Today Marker">Today</button>
+          <button id="toggle-arrows" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Dependency Arrows">Arrows</button>
+          <button id="toggle-legend" class="px-2 py-1 rounded-md font-medium transition" title="Show/Hide Legend">Legend</button>
+          <button id="btn-edit-legend" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="Edit Legend Descriptions">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
           </button>
-          <button id="act-export-svg" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium">
-            <span>Export SVG Vector</span>
-            <span class="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-semibold">Editable</span>
-          </button>
-
-          <div class="my-1 border-t border-slate-100"></div>
-          <div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Data &amp; Sharing</div>
-          <button id="act-share-link" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
-            <span>Copy Shareable URL Link</span>
-          </button>
-          <button id="act-export-json" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
-            <span>Export JSON File</span>
-          </button>
-          <button id="act-import-file" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-slate-700 font-medium">
-            <span>Import JSON / SVG / PNG...</span>
-          </button>
-
-          <div class="my-1 border-t border-slate-100"></div>
-          <button id="act-reset-demo" class="w-full text-left px-3 py-2 hover:bg-red-50 text-red-600 font-medium">
-            Reset to Demo Roadmap
-          </button>
+          <div class="h-3.5 w-px bg-slate-200 mx-0.5"></div>
+          <button id="toggle-locale" class="px-2 py-1 rounded-md font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200/70 transition" title="Toggle canvas language (EN / FR)">EN</button>
         </div>
       </div>
     </div>
@@ -504,6 +530,83 @@
           <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm transition">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== QUICK-START ONBOARDING MODAL ==================== -->
+  <div id="onboarding-modal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <img src="./favicon.svg" alt="MiniPlan" class="w-9 h-9 shrink-0" />
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Welcome to MiniPlan</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Build slide-ready visual roadmaps in seconds — everything stays local in your browser.</p>
+          </div>
+        </div>
+        <button id="btn-close-onboarding" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition shrink-0" title="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto text-sm">
+        <!-- Quick Option 1: Start from Showcase -->
+        <button type="button" id="btn-onboarding-demo" class="w-full text-left p-3.5 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-50 transition group">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-blue-700">Start from Showcase Roadmap →</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider bg-white text-blue-600 border border-blue-200 px-2 py-0.5 rounded">Fastest</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1">Explore the pre-filled product launch roadmap and edit tasks, dates, or teams directly.</p>
+        </button>
+
+        <div class="flex items-center gap-3">
+          <div class="h-px flex-1 bg-slate-200"></div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Or personalize your own starter</span>
+          <div class="h-px flex-1 bg-slate-200"></div>
+        </div>
+
+        <!-- Quick Option 2: Personalize Starter -->
+        <form id="onboarding-form" class="space-y-3 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Roadmap Title</label>
+            <input id="onb-title" type="text" value="Q1–Q4 Project Roadmap" placeholder="e.g. Q1–Q4 Project Roadmap" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none text-slate-800" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Start Date</label>
+              <input id="onb-start" type="date" required class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none font-medium" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">End Date</label>
+              <input id="onb-end" type="date" required class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 focus:outline-none font-medium" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Teams (comma-separated)</label>
+              <input id="onb-teams" type="text" value="Product, Engineering, Launch" placeholder="Product, Engineering, QA" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none text-slate-800" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">First Task</label>
+              <input id="onb-first-task" type="text" value="Kickoff & Planning" placeholder="Kickoff & Planning" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none text-slate-800" />
+            </div>
+          </div>
+
+          <button type="submit" id="btn-onboarding-create" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-sm transition">
+            Create My Starter Roadmap
+          </button>
+        </form>
+      </div>
+
+      <div class="px-5 py-2.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <span>Double-click a lane to add</span>
+        <span>•</span>
+        <span>Drag bars to snap &amp; move horizons</span>
+        <span>•</span>
+        <span>Export editable SVG / PNG / URL</span>
+      </div>
     </div>
   </div>
 

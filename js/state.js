@@ -40,92 +40,169 @@ export function createDemoState() {
   return {
     schemaVersion: SCHEMA_VERSION,
     locale: 'en',
-    title: 'Project Roadmap 2026–2027',
+    title: 'Product Launch Roadmap 2026–2027',
     scale: 'month',
     rangeStart: '2026-11-01',
-    rangeEnd: '2027-12-31',
+    rangeEnd: '2027-11-30',
     showToday: true,
     showDependencies: false,
     showLegend: true,
     legendLabels: { ...LOCALES.en.legend },
     teams: [
-      { id: 't_moa', name: 'MOA', color: '#2563eb' },
-      { id: 't_moe', name: 'MOE', color: '#ea580c' },
-      { id: 't_ref', name: 'Réf. Métier', color: '#65a30d' },
-      { id: 't_usr', name: 'Utilisateurs', color: '#111827' }
+      { id: 't_prod', name: 'Product & UX', color: '#2563eb' },
+      { id: 't_eng', name: 'Engineering', color: '#ea580c' },
+      { id: 't_sec', name: 'Security & QA', color: '#0db67f' },
+      { id: 't_gtm', name: 'Go-to-Market', color: '#111827' }
     ],
     tasks: [
       // Global Milestones
       {
-        id: 'ms_copil', type: 'milestone', teamId: '', title: 'COPIL Validation',
-        start: '2027-05-03', end: '2027-05-03',
-        icon: 'star', color: '#d97706', verticalLine: true,
-        predecessorId: 'task_moa_1b', autoShift: true
+        id: 'ms_freeze', type: 'milestone', teamId: '', title: 'Design Freeze',
+        start: '2027-02-15', end: '2027-02-15',
+        icon: 'diamond', color: '#1c110a', verticalLine: true,
+        predecessorId: 'task_prod_2', autoShift: true
       },
       {
-        id: 'ms_mep', type: 'milestone', teamId: '', title: 'Mise en prod (MEP)',
-        start: '2027-12-01', end: '2027-12-01',
-        icon: 'pin', color: '#dc2626', verticalLine: true,
-        predecessorId: 'task_ref_1b', autoShift: true
-      },
-      // MOA
-      {
-        id: 'task_moa_1a', type: 'task', teamId: 't_moa', title: '',
-        start: '2026-11-01', end: '2026-11-22',
-        style: 'critical', predecessorId: '', autoShift: true
+        id: 'ms_beta', type: 'milestone', teamId: '', title: 'Public Beta',
+        start: '2027-06-15', end: '2027-06-15',
+        icon: 'star', color: '#f59b00', verticalLine: true,
+        predecessorId: 'task_eng_2', autoShift: true
       },
       {
-        id: 'task_moa_1b', type: 'task', teamId: 't_moa', title: 'Conception fonctionnelle',
-        start: '2026-11-24', end: '2027-04-30',
-        style: 'normal', predecessorId: 'task_moa_1a', autoShift: true
+        id: 'ms_launch', type: 'milestone', teamId: '', title: 'Global Launch',
+        start: '2027-10-15', end: '2027-10-15',
+        icon: 'pin', color: '#ef4444', verticalLine: true,
+        predecessorId: 'task_sec_3', autoShift: true
+      },
+      // Product & UX
+      {
+        id: 'task_prod_1', type: 'task', teamId: 't_prod', title: 'User Discovery',
+        start: '2026-11-01', end: '2026-12-20',
+        style: 'critical', row: 0, predecessorId: '', autoShift: true
       },
       {
-        id: 'task_moa_2a', type: 'task', teamId: 't_moa', title: '',
-        start: '2026-11-01', end: '2027-01-31',
-        style: 'critical', predecessorId: '', autoShift: true
+        id: 'task_prod_2', type: 'task', teamId: 't_prod', title: 'UX Flows & Spec',
+        start: '2026-12-22', end: '2027-02-14',
+        style: 'normal', row: 0, predecessorId: 'task_prod_1', autoShift: true
       },
       {
-        id: 'task_moa_2b', type: 'task', teamId: 't_moa', title: 'Recette',
-        start: '2027-02-02', end: '2027-07-31',
-        style: 'normal', predecessorId: 'task_moa_2a', autoShift: true
+        id: 'task_prod_3', type: 'task', teamId: 't_prod', title: 'Design System v2',
+        start: '2026-11-15', end: '2027-03-20',
+        style: 'normal', row: 1, predecessorId: '', autoShift: true
       },
-      // MOE
+      // Engineering
       {
-        id: 'task_moe_1a', type: 'task', teamId: 't_moe', title: '',
-        start: '2026-11-01', end: '2026-12-18',
-        style: 'critical', predecessorId: '', autoShift: true
-      },
-      {
-        id: 'task_moe_1b', type: 'task', teamId: 't_moe', title: 'Conception technique',
-        start: '2026-12-20', end: '2027-05-31',
-        style: 'normal', predecessorId: 'task_moe_1a', autoShift: true
+        id: 'task_eng_1', type: 'task', teamId: 't_eng', title: 'Core Architecture',
+        start: '2026-11-10', end: '2027-01-15',
+        style: 'critical', row: 0, predecessorId: '', autoShift: true
       },
       {
-        id: 'task_moe_2a', type: 'task', teamId: 't_moe', title: '',
-        start: '2026-11-01', end: '2026-12-30',
-        style: 'critical', predecessorId: '', autoShift: true
+        id: 'task_eng_2', type: 'task', teamId: 't_eng', title: 'Platform Build',
+        start: '2027-01-18', end: '2027-06-10',
+        style: 'normal', row: 0, predecessorId: 'task_eng_1', autoShift: true
       },
       {
-        id: 'task_moe_2b', type: 'task', teamId: 't_moe', title: 'Réalisation',
-        start: '2027-01-01', end: '2027-06-30',
-        style: 'normal', predecessorId: 'task_moe_2a', autoShift: true
-      },
-      // Réf. Métier
-      {
-        id: 'task_ref_1a', type: 'task', teamId: 't_ref', title: '',
-        start: '2027-02-01', end: '2027-05-05',
-        style: 'critical', predecessorId: '', autoShift: true
+        id: 'task_eng_3', type: 'task', teamId: 't_eng', title: 'API & Integrations',
+        start: '2027-02-16', end: '2027-05-25',
+        style: 'critical', row: 1, predecessorId: 'ms_freeze', autoShift: true
       },
       {
-        id: 'task_ref_1b', type: 'task', teamId: 't_ref', title: 'Déploiement',
-        start: '2027-05-07', end: '2027-11-30',
-        style: 'normal', predecessorId: 'task_ref_1a', autoShift: true
+        id: 'task_eng_4', type: 'task', teamId: 't_eng', title: 'Scale & Polish',
+        start: '2027-06-18', end: '2027-09-30',
+        style: 'normal', row: 0, predecessorId: 'ms_beta', autoShift: true
       },
-      // Utilisateurs
+      // Security & QA
       {
-        id: 'task_usr_1', type: 'task', teamId: 't_usr', title: 'Go-Live',
-        start: '2027-12-01', end: '2027-12-30',
-        style: 'normal', predecessorId: 'ms_mep', autoShift: true
+        id: 'task_sec_1', type: 'task', teamId: 't_sec', title: 'Threat Model',
+        start: '2026-12-01', end: '2027-01-31',
+        style: 'normal', row: 0, predecessorId: '', autoShift: true
+      },
+      {
+        id: 'task_sec_2', type: 'task', teamId: 't_sec', title: 'E2E Test Suite',
+        start: '2027-03-01', end: '2027-06-10',
+        style: 'normal', row: 0, predecessorId: 'task_sec_1', autoShift: true
+      },
+      {
+        id: 'task_sec_3', type: 'task', teamId: 't_sec', title: 'Pen Test & SOC2',
+        start: '2027-06-20', end: '2027-10-10',
+        style: 'critical', row: 1, predecessorId: 'ms_beta', autoShift: true
+      },
+      // Go-to-Market
+      {
+        id: 'task_gtm_1', type: 'task', teamId: 't_gtm', title: 'Beta Cohort',
+        start: '2027-06-16', end: '2027-08-31',
+        style: 'normal', row: 0, predecessorId: 'ms_beta', autoShift: true
+      },
+      {
+        id: 'task_gtm_2', type: 'task', teamId: 't_gtm', title: 'Launch Campaign',
+        start: '2027-09-10', end: '2027-11-25',
+        style: 'critical', row: 0, predecessorId: 'task_gtm_1', autoShift: true
+      }
+    ]
+  };
+}
+
+export function createStarterState({ title, rangeStart, rangeEnd, teamNames, firstTaskTitle } = {}) {
+  const start = sanitizeDate(rangeStart, '2026-11-01');
+  let end = sanitizeDate(rangeEnd, addDays(start, 364));
+  if (diffDays(start, end) < 14) {
+    end = addDays(start, 90);
+  }
+
+  const parsedTeams = String(teamNames || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const names = parsedTeams.length > 0 ? parsedTeams : ['Product', 'Engineering', 'Launch'];
+
+  const teams = names.map((name, idx) => ({
+    id: `t_start_${idx + 1}`,
+    name,
+    color: CURATED_COLORS[idx % CURATED_COLORS.length]
+  }));
+
+  const totalDays = Math.max(14, diffDays(start, end));
+  const taskDays = Math.min(totalDays, Math.max(14, Math.round(totalDays * 0.18)));
+  const taskEnd = addDays(start, taskDays - 1);
+  const milestoneDate = addDays(start, Math.round(totalDays * 0.5));
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    locale: 'en',
+    title: typeof title === 'string' && title.trim() ? title.trim() : 'My Project Roadmap',
+    scale: totalDays <= 45 ? 'week' : 'month',
+    rangeStart: start,
+    rangeEnd: end,
+    showToday: true,
+    showDependencies: false,
+    showLegend: true,
+    legendLabels: { ...LOCALES.en.legend },
+    teams,
+    tasks: [
+      {
+        id: 'task_start_1',
+        type: 'task',
+        teamId: teams[0].id,
+        title: typeof firstTaskTitle === 'string' && firstTaskTitle.trim() ? firstTaskTitle.trim() : 'Kickoff & Planning',
+        start,
+        end: taskEnd,
+        style: 'critical',
+        row: 0,
+        predecessorId: '',
+        autoShift: true
+      },
+      {
+        id: 'ms_start_1',
+        type: 'milestone',
+        teamId: '',
+        title: 'Key Milestone',
+        start: milestoneDate,
+        end: milestoneDate,
+        icon: 'star',
+        color: '#f59b00',
+        verticalLine: true,
+        predecessorId: 'task_start_1',
+        autoShift: true
       }
     ]
   };

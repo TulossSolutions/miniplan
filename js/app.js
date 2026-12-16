@@ -1,4 +1,4 @@
-import { CURATED_COLORS, DAY_MS, LAYOUT, LOCALES } from './constants.js';
+import { CURATED_COLORS, DAY_MS, LAYOUT, LOCALES, ONBOARDING_KEY } from './constants.js';
 import { copyShareLink, exportJson, exportPng, exportSvg, handleImportedFile } from './io.js';
 import { collectSnapTargets, currentGeometry, dateToX, renderTimeline, xToDateStr } from './renderer.js';
 import {
@@ -6,6 +6,7 @@ import {
   cascadeDependencies,
   cloneState,
   createDemoState,
+  createStarterState,
   getState,
   loadInitialState,
   popUndo,
@@ -1120,8 +1121,73 @@ document.getElementById('btn-io-menu').addEventListener('click', (e) => {
 });
 document.addEventListener('click', () => ioDropdown.classList.add('hidden'));
 
+// =========================================================================
+// QUICK-START ONBOARDING MODAL
+// =========================================================================
+const onboardingModal = document.getElementById('onboarding-modal');
+
+function openOnboardingModal() {
+  const startInp = document.getElementById('onb-start');
+  const endInp = document.getElementById('onb-end');
+  if (!startInp.value || !endInp.value) {
+    const now = new Date();
+    const s = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+    const e = new Date(Date.UTC(now.getFullYear() + 1, now.getMonth() + 1, 0));
+    startInp.value = formatDate(s);
+    endInp.value = formatDate(e);
+  }
+  onboardingModal.classList.remove('hidden');
+}
+
+function closeOnboardingModal(markDone = true) {
+  onboardingModal.classList.add('hidden');
+  if (markDone) {
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1');
+    } catch (e) {
+      console.warn('Could not persist onboarding flag:', e);
+    }
+  }
+}
+
+document.getElementById('btn-open-onboarding').addEventListener('click', openOnboardingModal);
+document.getElementById('btn-close-onboarding').addEventListener('click', () => closeOnboardingModal(true));
+document.getElementById('btn-onboarding-demo').addEventListener('click', () => {
+  const current = getState();
+  const demo = createDemoState();
+  if (!current || JSON.stringify(current) !== JSON.stringify(demo)) {
+    if (current) pushUndo();
+    setState(demo);
+    render();
+  }
+  closeOnboardingModal(true);
+});
+onboardingModal.addEventListener('click', (e) => {
+  if (e.target === onboardingModal) closeOnboardingModal(true);
+});
+
+document.getElementById('onboarding-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  pushUndo();
+  const nextState = createStarterState({
+    title: document.getElementById('onb-title').value,
+    rangeStart: document.getElementById('onb-start').value,
+    rangeEnd: document.getElementById('onb-end').value,
+    teamNames: document.getElementById('onb-teams').value,
+    firstTaskTitle: document.getElementById('onb-first-task').value
+  });
+  setState(nextState);
+  closeOnboardingModal(true);
+  render();
+  showToast('Starter roadmap created — double-click any lane to add more');
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (!onboardingModal.classList.contains('hidden')) {
+      closeOnboardingModal(true);
+      return;
+    }
     if (!confirmModal.classList.contains('hidden')) {
       confirmModal.classList.add('hidden');
       confirmCallback = null;
@@ -1160,13 +1226,13 @@ document.getElementById('act-share-link').addEventListener('click', () => copySh
 
 document.getElementById('act-reset-demo').addEventListener('click', () => {
   openConfirm(
-    'Reset to Demo Roadmap?',
-    'This will replace your current roadmap with the default MOA/MOE demo data. You can still Undo afterwards.',
+    'Reset to Showcase Roadmap?',
+    'This will replace your current roadmap with the default showcase roadmap. You can still Undo afterwards.',
     () => {
       pushUndo();
       setState(createDemoState());
       render();
-      showToast('Reset to demo roadmap');
+      showToast('Reset to showcase roadmap');
     }
   );
 });
@@ -1217,5 +1283,13 @@ window.addEventListener('drop', (e) => {
   render();
   if (loadedFromLink) {
     showToast('Loaded roadmap from shared link');
+  } else {
+    try {
+      if (!localStorage.getItem(ONBOARDING_KEY)) {
+        openOnboardingModal();
+      }
+    } catch (e) {
+      // Ignore storage access errors in restricted contexts
+    }
   }
 })();

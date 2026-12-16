@@ -1,4 +1,5 @@
 export const STORAGE_KEY = 'miniplan_state_v2';
+export const ONBOARDING_KEY = 'miniplan_onboarded_v1';
 export const SCHEMA_VERSION = 2;
 export const MAX_UNDO = 40;
 export const DAY_MS = 86400000;
