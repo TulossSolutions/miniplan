@@ -1,11 +1,13 @@
-import { DAY_MS, LAYOUT, LOCALES, SVG_FONT_FAMILY } from './constants.js';
-import { getState, saveState } from './state.js';
+import { DAY_MS, DEFAULT_APPEARANCE, LAYOUT, LOCALES, SVG_FONT_FAMILY } from './constants.js';
+import { getActiveTheme, getState, saveState } from './state.js';
 import {
   addDays,
   escapeXml,
   formatDate,
+  getColorLuminance,
   getContrastTextColor,
   getISOWeek,
+  isDarkColor,
   measureTextWidth,
   parseDate,
   sanitizeColor,
@@ -286,22 +288,21 @@ export function buildChevronPath(x, y, w, h) {
          `L ${x.toFixed(1)},${(y + h).toFixed(1)} Z`;
 }
 
-export function renderMilestoneIconSvg(icon, cx, cy, color) {
-  const stroke = '#ffffff';
+export function renderMilestoneIconSvg(icon, cx, cy, color, stroke = '#ffffff', filterAttr = ' filter="url(#bar-shadow)"') {
   if (icon === 'pin') {
     return `<g transform="translate(${(cx - 10).toFixed(1)}, ${(cy - 12).toFixed(1)}) scale(0.85)">
-      <path class="milestone-icon-shape" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z" fill="${color}" stroke="${stroke}" stroke-width="1.4" filter="url(#bar-shadow)" />
+      <path class="milestone-icon-shape" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z" fill="${color}" stroke="${stroke}" stroke-width="1.4"${filterAttr} />
     </g>`;
   }
   if (icon === 'dot') {
-    return `<circle class="milestone-icon-shape" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7.5" fill="${color}" stroke="${stroke}" stroke-width="2" filter="url(#bar-shadow)" />`;
+    return `<circle class="milestone-icon-shape" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7.5" fill="${color}" stroke="${stroke}" stroke-width="2"${filterAttr} />`;
   }
   if (icon === 'diamond') {
-    return `<polygon class="milestone-icon-shape" points="${cx.toFixed(1)},${(cy - 9).toFixed(1)} ${(cx + 9).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 9).toFixed(1)} ${(cx - 9).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="${stroke}" stroke-width="1.5" filter="url(#bar-shadow)" />`;
+    return `<polygon class="milestone-icon-shape" points="${cx.toFixed(1)},${(cy - 9).toFixed(1)} ${(cx + 9).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 9).toFixed(1)} ${(cx - 9).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="${stroke}" stroke-width="1.5"${filterAttr} />`;
   }
   // Default: star
   return `<g transform="translate(${(cx - 10).toFixed(1)}, ${(cy - 10).toFixed(1)}) scale(0.84)">
-    <path class="milestone-icon-shape" d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="${color}" stroke="${stroke}" stroke-width="1.3" filter="url(#bar-shadow)" />
+    <path class="milestone-icon-shape" d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="${color}" stroke="${stroke}" stroke-width="1.3"${filterAttr} />
   </g>`;
 }
 
@@ -342,6 +343,15 @@ export function renderTimeline(options = {}) {
 
   const locale = state.locale === 'fr' ? 'fr' : 'en';
   const loc = LOCALES[locale];
+  const appearance = state.appearance || DEFAULT_APPEARANCE;
+  const theme = getActiveTheme(state);
+  const darkCanvas = isDarkColor(theme.canvasBg);
+  const canvasLum = getColorLuminance(theme.canvasBg);
+  const barShape = appearance.barShape || 'chevron';
+  const laneStyle = appearance.laneStyle || 'wire';
+  const isFlat = appearance.finish === 'flat';
+  const barFilterAttr = isFlat ? '' : ' filter="url(#bar-shadow)"';
+  const dragFilterAttr = isFlat ? '' : ' filter="url(#bar-shadow-hover)"';
   const svg = document.getElementById('timeline-svg');
   const chartX = LAYOUT.LEFT_COL;
   const chartW = LAYOUT.WIDTH - LAYOUT.LEFT_COL - LAYOUT.RIGHT_PAD;
@@ -403,41 +413,43 @@ export function renderTimeline(options = {}) {
   const parts = [];
 
   // 1. DEFS (Drop shadows + Hatched patterns per team + Arrowhead + ClipPath)
+  const shadowOpacity = darkCanvas ? '0.45' : '0.14';
+  const shadowHoverOpacity = darkCanvas ? '0.6' : '0.24';
   parts.push(`<defs>`);
   parts.push(`
     <filter id="bar-shadow" x="-6%" y="-12%" width="114%" height="135%">
-      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.14"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="${shadowOpacity}"/>
     </filter>
     <filter id="bar-shadow-hover" x="-6%" y="-12%" width="114%" height="135%">
-      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#0f172a" flood-opacity="0.24"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#0f172a" flood-opacity="${shadowHoverOpacity}"/>
     </filter>
     <clipPath id="chart-clip">
       <rect x="${chartX}" y="${LAYOUT.TOP_PAD + titleOffset}" width="${chartW}" height="${totalHeight}" />
     </clipPath>
     <marker id="dep-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b" />
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${escapeXml(theme.textMuted)}" />
     </marker>
   `);
 
   // Cross-hatch pattern for each team + generic gray for legend
-  const hatchColors = [...state.teams.map(t => ({ id: t.id, color: sanitizeColor(t.color, '#3b6cc4') })), { id: 'legend', color: '#94a3b8' }];
+  const hatchColors = [...state.teams.map(t => ({ id: t.id, color: sanitizeColor(t.color, '#3b6cc4') })), { id: 'legend', color: theme.textMuted }];
   for (const hc of hatchColors) {
     parts.push(`
       <pattern id="hatch-${escapeXml(hc.id)}" width="8" height="8" patternUnits="userSpaceOnUse">
         <rect width="8" height="8" fill="${escapeXml(hc.color)}" fill-opacity="0.88" />
-        <path d="M 0 0 L 8 8 M 8 0 L 0 8" stroke="#ffffff" stroke-width="1.35" stroke-opacity="0.82" />
+        <path d="M 0 0 L 8 8 M 8 0 L 0 8" stroke="${escapeXml(theme.hatchStroke)}" stroke-width="1.35" stroke-opacity="0.82" />
       </pattern>
     `);
   }
   parts.push(`</defs>`);
 
-  // White canvas background (so PNG/SVG exports have crisp white slide background)
-  parts.push(`<rect x="0" y="0" width="${LAYOUT.WIDTH}" height="${totalHeight}" fill="#ffffff" />`);
+  // Theme canvas background (so PNG/SVG exports match the active theme seamlessly)
+  parts.push(`<rect x="0" y="0" width="${LAYOUT.WIDTH}" height="${totalHeight}" fill="${escapeXml(theme.canvasBg)}" />`);
 
   // 1B. ROADMAP TITLE (Included in SVG & PNG/SVG exports)
   if (titleText) {
     const displayRoadmapTitle = truncateTextToWidth(titleText, LAYOUT.WIDTH - 32, 18, 700);
-    parts.push(`<text x="16" y="${LAYOUT.TOP_PAD + 16}" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="18" font-weight="700">${escapeXml(displayRoadmapTitle)}</text>`);
+    parts.push(`<text x="16" y="${LAYOUT.TOP_PAD + 16}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="18" font-weight="700">${escapeXml(displayRoadmapTitle)}</text>`);
   }
 
   // 2. HEADER (2-Tier Calendar)
@@ -447,18 +459,6 @@ export function renderTimeline(options = {}) {
   const hY2 = hY1 + hH1 + 2;
   const hH2 = 34;
 
-  // Vertical dashed divider lines at major period boundaries
-  parts.push(`<g class="major-grid-lines" clip-path="url(#chart-clip)">`);
-  for (const dt of majorLines) {
-    const lx = dateToX(formatDate(dt));
-    if (lx > chartX + 1 && lx < chartX + chartW - 1) {
-      parts.push(`<line x1="${lx.toFixed(1)}" y1="${hY2 + hH2}" x2="${lx.toFixed(1)}" y2="${gridBottomY}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4,4" />`);
-    }
-  }
-  // Right boundary dashed line
-  parts.push(`<line x1="${(chartX + chartW - 1).toFixed(1)}" y1="${hY2 + hH2}" x2="${(chartX + chartW - 1).toFixed(1)}" y2="${gridBottomY}" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4,4" />`);
-  parts.push(`</g>`);
-
   // Render Tier 1
   parts.push(`<g class="header-tier-1" clip-path="url(#chart-clip)">`);
   for (const b of tier1) {
@@ -466,9 +466,9 @@ export function renderTimeline(options = {}) {
     const x2 = Math.min(chartX + chartW, dateToX(formatDate(b.end)));
     const w = x2 - x1;
     if (w <= 1) continue;
-    parts.push(`<rect x="${x1.toFixed(1)}" y="${hY1}" width="${w.toFixed(1)}" height="${hH1}" fill="#3b6cc4" stroke="#ffffff" stroke-width="1.5" />`);
+    parts.push(`<rect x="${x1.toFixed(1)}" y="${hY1}" width="${w.toFixed(1)}" height="${hH1}" fill="${escapeXml(theme.headerTier1Bg)}" stroke="${escapeXml(theme.canvasBg)}" stroke-width="1.5" />`);
     if (w > 28) {
-      parts.push(`<text x="${(x1 + w / 2).toFixed(1)}" y="${hY1 + hH1 / 2 + 1}" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="700">${escapeXml(b.label)}</text>`);
+      parts.push(`<text x="${(x1 + w / 2).toFixed(1)}" y="${hY1 + hH1 / 2 + 1}" text-anchor="middle" dominant-baseline="middle" fill="${escapeXml(theme.headerTier1Text)}" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="700">${escapeXml(b.label)}</text>`);
     }
   }
   parts.push(`</g>`);
@@ -480,10 +480,10 @@ export function renderTimeline(options = {}) {
     const x2 = Math.min(chartX + chartW, dateToX(formatDate(b.end)));
     const w = x2 - x1;
     if (w <= 1) continue;
-    parts.push(`<rect x="${x1.toFixed(1)}" y="${hY2}" width="${w.toFixed(1)}" height="${hH2}" fill="#d9e2f3" stroke="#ffffff" stroke-width="1.5" />`);
+    parts.push(`<rect x="${x1.toFixed(1)}" y="${hY2}" width="${w.toFixed(1)}" height="${hH2}" fill="${escapeXml(theme.headerTier2Bg)}" stroke="${escapeXml(theme.canvasBg)}" stroke-width="1.5" />`);
     if (w > 18) {
       const fontSize = w < 30 ? 10 : 12.5;
-      parts.push(`<text x="${(x1 + w / 2).toFixed(1)}" y="${hY2 + hH2 / 2 + 1}" text-anchor="middle" dominant-baseline="middle" fill="#1e293b" font-family="${SVG_FONT_FAMILY}" font-size="${fontSize}" font-weight="500">${escapeXml(b.label)}</text>`);
+      parts.push(`<text x="${(x1 + w / 2).toFixed(1)}" y="${hY2 + hH2 / 2 + 1}" text-anchor="middle" dominant-baseline="middle" fill="${escapeXml(theme.headerTier2Text)}" font-family="${SVG_FONT_FAMILY}" font-size="${fontSize}" font-weight="500">${escapeXml(b.label)}</text>`);
     }
   }
   parts.push(`</g>`);
@@ -491,12 +491,78 @@ export function renderTimeline(options = {}) {
   // 2B. GLOBAL MILESTONE TRACK BACKGROUND
   parts.push(`
     <g class="milestone-track-bg">
-      <rect class="ms-track-hit" x="${chartX}" y="${msTrackY}" width="${chartW}" height="${msTrackH}" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
-      <text x="16" y="${(msTrackY + msTrackH / 2 + 1).toFixed(1)}" dominant-baseline="middle" fill="#64748b" font-family="${SVG_FONT_FAMILY}" font-size="11" font-weight="600" letter-spacing="0.04em">${escapeXml(loc.milestones)}</text>
+      <rect class="ms-track-hit" x="${chartX}" y="${msTrackY}" width="${chartW}" height="${msTrackH}" rx="4" fill="${escapeXml(theme.trackBg)}" stroke="${escapeXml(theme.trackBorder)}" stroke-width="1" />
+      <text x="16" y="${(msTrackY + msTrackH / 2 + 1).toFixed(1)}" dominant-baseline="middle" fill="${escapeXml(theme.textMuted)}" font-family="${SVG_FONT_FAMILY}" font-size="11" font-weight="600" letter-spacing="0.04em">${escapeXml(loc.milestones)}</text>
     </g>
   `);
 
-  // 2C. FULL-HEIGHT MILESTONE VERTICAL GUIDE LINES
+  // 3. SWIMLANES (4 styles: wire | tinted | alternating | card + Drag Horizon Highlight)
+  laneLayouts.forEach((lane, laneIdx) => {
+    const midY = lane.y + lane.h / 2;
+    const boxW = 138;
+    const boxH = 38;
+    const boxX = 16;
+    const boxY = midY - boxH / 2;
+    const fullLaneW = LAYOUT.WIDTH - 16 - LAYOUT.RIGHT_PAD;
+    const teamColor = sanitizeColor(lane.team.color, '#3b6cc4');
+    const safeTeamId = escapeXml(lane.team.id);
+    const lowContrastTeam = Math.abs(getColorLuminance(teamColor) - canvasLum) < 0.12;
+    const borderColor = lowContrastTeam ? theme.textPrimary : teamColor;
+
+    parts.push(`<g class="swimlane-row">`);
+
+    if (laneStyle === 'tinted') {
+      const displayTeamName = truncateTextToWidth(lane.team.name, boxW - 14, 13.5, 600);
+      parts.push(`<rect x="16" y="${lane.y}" width="${fullLaneW}" height="${lane.h}" rx="6" fill="${escapeXml(teamColor)}" fill-opacity="${darkCanvas ? '0.14' : '0.07'}" />`);
+      parts.push(`<rect x="16" y="${lane.y}" width="4" height="${lane.h}" rx="2" fill="${escapeXml(borderColor)}" />`);
+      parts.push(`<text x="30" y="${(midY + 1).toFixed(1)}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="13.5" font-weight="600">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>`);
+    } else if (laneStyle === 'alternating') {
+      const displayTeamName = truncateTextToWidth(lane.team.name, boxW - 28, 13, 600);
+      if (laneIdx % 2 === 1) {
+        parts.push(`<rect x="16" y="${lane.y}" width="${fullLaneW}" height="${lane.h}" rx="4" fill="${escapeXml(theme.textPrimary)}" fill-opacity="${darkCanvas ? '0.06' : '0.035'}" />`);
+      }
+      parts.push(`<rect x="${boxX}" y="${(midY - 16).toFixed(1)}" width="${boxW}" height="32" rx="16" fill="${escapeXml(teamColor)}" fill-opacity="${darkCanvas ? '0.22' : '0.14'}" stroke="${escapeXml(borderColor)}" stroke-opacity="${lowContrastTeam ? '0.5' : '0.35'}" stroke-width="1" />`);
+      parts.push(`<circle cx="${boxX + 14}" cy="${midY.toFixed(1)}" r="4.5" fill="${escapeXml(borderColor)}" />`);
+      parts.push(`<text x="${boxX + 25}" y="${(midY + 1).toFixed(1)}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="13" font-weight="600">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>`);
+    } else if (laneStyle === 'card') {
+      const displayTeamName = truncateTextToWidth(lane.team.name, boxW - 24, 13, 600);
+      const pillText = getContrastTextColor(teamColor);
+      parts.push(`<rect x="16" y="${lane.y}" width="${fullLaneW}" height="${lane.h}" rx="8" fill="${escapeXml(theme.trackBg)}" stroke="${escapeXml(theme.gridLine)}" stroke-width="1" />`);
+      parts.push(`<rect x="${boxX + 10}" y="${(midY - 17).toFixed(1)}" width="${boxW - 10}" height="34" rx="6" fill="${escapeXml(teamColor)}"${lowContrastTeam ? ` stroke="${escapeXml(theme.textPrimary)}" stroke-opacity="0.35" stroke-width="1"` : ''}${barFilterAttr} />`);
+      parts.push(`<text x="${(boxX + 10 + (boxW - 10) / 2).toFixed(1)}" y="${(midY + 1).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${pillText}" font-family="${SVG_FONT_FAMILY}" font-size="13" font-weight="600">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>`);
+    } else {
+      // Classic wire style
+      const displayTeamName = truncateTextToWidth(lane.team.name, boxW - 16, 14, 500);
+      parts.push(`<line x1="${boxX + boxW}" y1="${midY.toFixed(1)}" x2="${(chartX + chartW).toFixed(1)}" y2="${midY.toFixed(1)}" stroke="${escapeXml(borderColor)}" stroke-width="1.3" stroke-opacity="0.7" />`);
+      parts.push(`<rect x="${boxX}" y="${boxY.toFixed(1)}" width="${boxW}" height="${boxH}" rx="2" fill="${escapeXml(theme.canvasBg)}" stroke="${escapeXml(borderColor)}" stroke-width="1.8" />`);
+      parts.push(`<text x="${(boxX + boxW / 2).toFixed(1)}" y="${(midY + 1).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="500">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>`);
+    }
+
+    // Clickable lane background for double-click to add task
+    parts.push(`<rect class="lane-bg" data-team-id="${safeTeamId}" x="${chartX}" y="${lane.y}" width="${chartW}" height="${lane.h}" fill="transparent" />`);
+    parts.push(`</g>`);
+
+    if (dragHighlight && dragHighlight.teamId === lane.team.id && Number.isInteger(dragHighlight.row)) {
+      const targetBarY = lane.startY + dragHighlight.row * rowStep;
+      const hlFill = darkCanvas ? '#3b82f6' : '#eff6ff';
+      const hlOpacity = darkCanvas ? '0.18' : '0.72';
+      const hlStroke = darkCanvas ? '#60a5fa' : '#93c5fd';
+      parts.push(`<rect x="${(chartX + 2).toFixed(1)}" y="${(targetBarY - 2).toFixed(1)}" width="${(chartW - 4).toFixed(1)}" height="${LAYOUT.SUBROW_H + 4}" rx="6" fill="${hlFill}" fill-opacity="${hlOpacity}" stroke="${hlStroke}" stroke-width="1" stroke-dasharray="4,3" pointer-events="none" />`);
+    }
+  });
+
+  // 3B. MAJOR GRID LINES & FULL-HEIGHT MILESTONE VERTICAL GUIDE LINES (Rendered above lane backgrounds, below task bars)
+  parts.push(`<g class="major-grid-lines" clip-path="url(#chart-clip)" pointer-events="none">`);
+  for (const dt of majorLines) {
+    const lx = dateToX(formatDate(dt));
+    if (lx > chartX + 1 && lx < chartX + chartW - 1) {
+      parts.push(`<line x1="${lx.toFixed(1)}" y1="${hY2 + hH2}" x2="${lx.toFixed(1)}" y2="${gridBottomY}" stroke="${escapeXml(theme.gridLine)}" stroke-width="1.2" stroke-dasharray="4,4" />`);
+    }
+  }
+  // Right boundary dashed line
+  parts.push(`<line x1="${(chartX + chartW - 1).toFixed(1)}" y1="${hY2 + hH2}" x2="${(chartX + chartW - 1).toFixed(1)}" y2="${gridBottomY}" stroke="${escapeXml(theme.gridLine)}" stroke-width="1.2" stroke-dasharray="4,4" />`);
+  parts.push(`</g>`);
+
   parts.push(`<g class="milestone-vlines" clip-path="url(#chart-clip)" pointer-events="none">`);
   for (const ms of state.tasks.filter(t => t.type === 'milestone' && t.verticalLine)) {
     const mx = dateToX(ms.start);
@@ -506,39 +572,13 @@ export function renderTimeline(options = {}) {
   }
   parts.push(`</g>`);
 
-  // 3. SWIMLANES (Left Team Box + Horizontal Guide Line + Drag Horizon Highlight)
-  for (const lane of laneLayouts) {
-    const midY = lane.y + lane.h / 2;
-    const boxW = 138;
-    const boxH = 38;
-    const boxX = 16;
-    const boxY = midY - boxH / 2;
-    const teamColor = sanitizeColor(lane.team.color, '#3b6cc4');
-    const safeTeamId = escapeXml(lane.team.id);
-    const displayTeamName = truncateTextToWidth(lane.team.name, boxW - 16, 14, 500);
-
-    // Clickable lane background for double-click to add task
-    parts.push(`
-      <g class="swimlane-row">
-        <rect class="lane-bg" data-team-id="${safeTeamId}" x="${chartX}" y="${lane.y}" width="${chartW}" height="${lane.h}" fill="transparent" />
-        <line x1="${boxX + boxW}" y1="${midY.toFixed(1)}" x2="${(chartX + chartW).toFixed(1)}" y2="${midY.toFixed(1)}" stroke="${escapeXml(teamColor)}" stroke-width="1.3" stroke-opacity="0.7" />
-        <rect x="${boxX}" y="${boxY.toFixed(1)}" width="${boxW}" height="${boxH}" rx="2" fill="#ffffff" stroke="${escapeXml(teamColor)}" stroke-width="1.8" />
-        <text x="${(boxX + boxW / 2).toFixed(1)}" y="${(midY + 1).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="14" font-weight="500">${escapeXml(displayTeamName)}<title>${escapeXml(lane.team.name)}</title></text>
-      </g>
-    `);
-
-    if (dragHighlight && dragHighlight.teamId === lane.team.id && Number.isInteger(dragHighlight.row)) {
-      const targetBarY = lane.startY + dragHighlight.row * rowStep;
-      parts.push(`<rect x="${(chartX + 2).toFixed(1)}" y="${(targetBarY - 2).toFixed(1)}" width="${(chartW - 4).toFixed(1)}" height="${LAYOUT.SUBROW_H + 4}" rx="6" fill="#eff6ff" fill-opacity="0.72" stroke="#93c5fd" stroke-width="1" stroke-dasharray="4,3" pointer-events="none" />`);
-    }
-  }
-
-  // 4. TASK CHEVRONS & TEAM MILESTONES
+  // 4. TASK BARS & TEAM MILESTONES
   parts.push(`<g class="tasks-layer" clip-path="url(#chart-clip)">`);
   for (const lane of laneLayouts) {
     const startY = lane.startY;
     const teamColor = sanitizeColor(lane.team.color, '#3b6cc4');
     const safeTeamId = escapeXml(lane.team.id);
+    const lowContrastBar = Math.abs(getColorLuminance(teamColor) - canvasLum) < 0.12;
     lane.rows.forEach((row, rIdx) => {
       const barY = startY + rIdx * rowStep;
       for (const task of row) {
@@ -549,9 +589,9 @@ export function renderTimeline(options = {}) {
           currentGeometry.taskRects[task.id] = { x: cx - 10, y: cy - 10, w: 20, h: 20, row: rIdx };
 
           parts.push(`<g class="svg-milestone-group" data-task-id="${safeTaskId}">`);
-          parts.push(renderMilestoneIconSvg(task.icon, cx, cy, escapeXml(teamColor)));
+          parts.push(renderMilestoneIconSvg(task.icon, cx, cy, escapeXml(teamColor), escapeXml(theme.canvasBg), barFilterAttr));
           if (task.title) {
-            parts.push(`<text x="${(cx + 13).toFixed(1)}" y="${(cy + 1).toFixed(1)}" dominant-baseline="middle" fill="#0f172a" font-family="${SVG_FONT_FAMILY}" font-size="11.5" font-weight="600" pointer-events="none">${escapeXml(task.title)}</text>`);
+            parts.push(`<text x="${(cx + 13).toFixed(1)}" y="${(cy + 1).toFixed(1)}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="11.5" font-weight="600" pointer-events="none">${escapeXml(task.title)}</text>`);
           }
           parts.push(`</g>`);
           continue;
@@ -568,33 +608,47 @@ export function renderTimeline(options = {}) {
         const isCritical = task.style === 'critical';
         const isDragged = dragHighlight?.taskId === task.id;
         const fillAttr = isCritical ? `url(#hatch-${safeTeamId})` : escapeXml(teamColor);
-        const strokeAttr = isCritical ? escapeXml(teamColor) : 'none';
-        const strokeW = isCritical ? '1' : '0';
-        const textColor = isCritical ? '#0f172a' : getContrastTextColor(teamColor);
-        const pathD = buildChevronPath(rawX1, barY, w, barH);
-        const shadowFilter = isDragged ? 'url(#bar-shadow-hover)' : 'url(#bar-shadow)';
+        const strokeAttr = isCritical
+          ? escapeXml(lowContrastBar ? theme.textPrimary : teamColor)
+          : (lowContrastBar ? escapeXml(theme.textPrimary) : 'none');
+        const strokeW = isCritical ? '1' : (lowContrastBar ? '1' : '0');
+        const strokeOpacityAttr = !isCritical && lowContrastBar ? ' stroke-opacity="0.35"' : '';
+        const textColor = isCritical ? theme.textPrimary : getContrastTextColor(teamColor);
+        const activeFilter = isDragged ? dragFilterAttr : barFilterAttr;
 
         parts.push(`<g class="svg-task-group" data-task-id="${safeTaskId}"${isDragged ? ' opacity="0.92"' : ''}>`);
         if (task.title) {
           parts.push(`<title>${escapeXml(task.title)} (${escapeXml(task.start)} → ${escapeXml(task.end)})</title>`);
         }
-        parts.push(`<path class="task-chevron-shape" d="${pathD}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}" filter="${shadowFilter}" />`);
 
-        // Task Label
-        const displayTitle = task.title ? truncateTextToWidth(task.title, w - 22, 12, 600) : '';
-        if (displayTitle) {
-          const labelX = rawX1 + (w - 8) / 2;
-          const labelY = barY + barH / 2 + 1;
-          if (isCritical) {
-            const approxW = Math.min(w - 18, measureTextWidth(displayTitle, 12, 600) + 14);
-            parts.push(`<rect x="${(labelX - approxW / 2).toFixed(1)}" y="${(barY + 7).toFixed(1)}" width="${approxW.toFixed(1)}" height="${barH - 14}" rx="4" fill="#ffffff" fill-opacity="0.88" />`);
-          }
-          parts.push(`<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${textColor}" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="600" pointer-events="none">${escapeXml(displayTitle)}</text>`);
+        if (barShape === 'pill') {
+          const r = barH / 2;
+          parts.push(`<rect class="task-chevron-shape" x="${rawX1.toFixed(1)}" y="${barY.toFixed(1)}" width="${w.toFixed(1)}" height="${barH}" rx="${r}" ry="${r}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}"${strokeOpacityAttr}${activeFilter} />`);
+        } else if (barShape === 'rect') {
+          parts.push(`<rect class="task-chevron-shape" x="${rawX1.toFixed(1)}" y="${barY.toFixed(1)}" width="${w.toFixed(1)}" height="${barH}" rx="4" ry="4" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}"${strokeOpacityAttr}${activeFilter} />`);
+        } else {
+          const pathD = buildChevronPath(rawX1, barY, w, barH);
+          parts.push(`<path class="task-chevron-shape" d="${pathD}" fill="${fillAttr}" stroke="${strokeAttr}" stroke-width="${strokeW}"${strokeOpacityAttr}${activeFilter} />`);
         }
 
-        // Left & Right Resize Handles (visible on hover)
-        parts.push(`<rect class="svg-resize-handle" data-resize="left" data-task-id="${safeTaskId}" x="${rawX1.toFixed(1)}" y="${barY.toFixed(1)}" width="8" height="${barH}" fill="#ffffff" fill-opacity="0.45" rx="2" />`);
-        parts.push(`<rect class="svg-resize-handle" data-resize="right" data-task-id="${safeTaskId}" x="${(rawX1 + w - 10).toFixed(1)}" y="${barY.toFixed(1)}" width="10" height="${barH}" fill="#ffffff" fill-opacity="0.45" rx="2" />`);
+        // Task Label (centered accurately per bar shape)
+        const labelPad = barShape === 'chevron' ? 22 : (barShape === 'pill' ? 20 : 16);
+        const displayTitle = task.title ? truncateTextToWidth(task.title, w - labelPad, 12, 600) : '';
+        if (displayTitle) {
+          const labelX = barShape === 'chevron' ? rawX1 + (w - 8) / 2 : rawX1 + w / 2;
+          const labelY = barY + barH / 2 + 1;
+          if (isCritical) {
+            const approxW = Math.min(w - (barShape === 'chevron' ? 18 : 12), measureTextWidth(displayTitle, 12, 600) + 14);
+            parts.push(`<rect x="${(labelX - approxW / 2).toFixed(1)}" y="${(barY + 7).toFixed(1)}" width="${Math.max(0, approxW).toFixed(1)}" height="${barH - 14}" rx="4" fill="${escapeXml(theme.canvasBg)}" fill-opacity="0.88" />`);
+          }
+          parts.push(`<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${escapeXml(textColor)}" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="600" pointer-events="none">${escapeXml(displayTitle)}</text>`);
+        }
+
+        // Left & Right Resize Handles (inset slightly for pill bars)
+        const inset = barShape === 'pill' ? 4 : 0;
+        const handleRx = barShape === 'pill' ? 4 : 2;
+        parts.push(`<rect class="svg-resize-handle" data-resize="left" data-task-id="${safeTaskId}" x="${(rawX1 + inset).toFixed(1)}" y="${barY.toFixed(1)}" width="8" height="${barH}" fill="#ffffff" fill-opacity="0.45" rx="${handleRx}" />`);
+        parts.push(`<rect class="svg-resize-handle" data-resize="right" data-task-id="${safeTaskId}" x="${(rawX1 + w - 10 - inset).toFixed(1)}" y="${barY.toFixed(1)}" width="10" height="${barH}" fill="#ffffff" fill-opacity="0.45" rx="${handleRx}" />`);
 
         parts.push(`</g>`);
       }
@@ -614,12 +668,12 @@ export function renderTimeline(options = {}) {
       currentGeometry.taskRects[ms.id] = { x: cx - 10, y: cy - 10, w: 20, h: 20 };
 
       parts.push(`<g class="svg-milestone-group" data-task-id="${safeMsId}">`);
-      parts.push(renderMilestoneIconSvg(ms.icon, cx, cy, escapeXml(col)));
+      parts.push(renderMilestoneIconSvg(ms.icon, cx, cy, escapeXml(col), escapeXml(theme.canvasBg), barFilterAttr));
       if (ms.title) {
         const alignRight = cx > chartX + chartW - 140;
         const tx = alignRight ? cx - 13 : cx + 13;
         const anchor = alignRight ? 'end' : 'start';
-        parts.push(`<text x="${tx.toFixed(1)}" y="${(cy + 1).toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="#1e293b" font-family="${SVG_FONT_FAMILY}" font-size="11.5" font-weight="600" pointer-events="none">${escapeXml(ms.title)}</text>`);
+        parts.push(`<text x="${tx.toFixed(1)}" y="${(cy + 1).toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="11.5" font-weight="600" pointer-events="none">${escapeXml(ms.title)}</text>`);
       }
       parts.push(`</g>`);
     }
@@ -647,7 +701,7 @@ export function renderTimeline(options = {}) {
         const midX = x2 > x1 + 14 ? (x1 + x2) / 2 : x1 + 10;
         d = `M ${x1.toFixed(1)},${y1.toFixed(1)} L ${midX.toFixed(1)},${y1.toFixed(1)} L ${midX.toFixed(1)},${y2.toFixed(1)} L ${(x2 - 2).toFixed(1)},${y2.toFixed(1)}`;
       }
-      parts.push(`<path d="${d}" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#dep-arrow)" />`);
+      parts.push(`<path d="${d}" fill="none" stroke="${escapeXml(theme.textMuted)}" stroke-width="1.4" marker-end="url(#dep-arrow)" />`);
     }
     parts.push(`</g>`);
   }
@@ -659,19 +713,21 @@ export function renderTimeline(options = {}) {
     if (tx >= chartX && tx <= chartX + chartW) {
       const todayLabelW = Math.max(48, Math.ceil(measureTextWidth(loc.today, 9.5, 700) + 14));
       const badgeY = hY2 + hH2 + 3;
+      const todayText = getContrastTextColor(theme.todayColor);
       parts.push(`<g class="today-marker-layer" pointer-events="none">`);
-      parts.push(`<line x1="${tx.toFixed(1)}" y1="${hY2 + hH2}" x2="${tx.toFixed(1)}" y2="${gridBottomY}" stroke="#ef4444" stroke-width="2" stroke-dasharray="5,3" />`);
-      parts.push(`<rect x="${(tx - todayLabelW / 2).toFixed(1)}" y="${badgeY.toFixed(1)}" width="${todayLabelW}" height="16" rx="4" fill="#ef4444" />`);
-      parts.push(`<text x="${tx.toFixed(1)}" y="${(badgeY + 8.5).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="${SVG_FONT_FAMILY}" font-size="9.5" font-weight="700">${escapeXml(loc.today)}</text>`);
+      parts.push(`<line x1="${tx.toFixed(1)}" y1="${hY2 + hH2}" x2="${tx.toFixed(1)}" y2="${gridBottomY}" stroke="${escapeXml(theme.todayColor)}" stroke-width="2" stroke-dasharray="5,3" />`);
+      parts.push(`<rect x="${(tx - todayLabelW / 2).toFixed(1)}" y="${badgeY.toFixed(1)}" width="${todayLabelW}" height="16" rx="4" fill="${escapeXml(theme.todayColor)}" />`);
+      parts.push(`<text x="${tx.toFixed(1)}" y="${(badgeY + 8.5).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${todayText}" font-family="${SVG_FONT_FAMILY}" font-size="9.5" font-weight="700">${escapeXml(loc.today)}</text>`);
       parts.push(`</g>`);
     }
   }
 
   // 6B. MAGNETIC SNAP GUIDE LINE (Active during drag/resize)
   if (typeof snapGuideX === 'number' && Number.isFinite(snapGuideX)) {
+    const snapCol = darkCanvas ? '#60a5fa' : '#2563eb';
     parts.push(`<g class="snap-guide-layer" pointer-events="none">`);
-    parts.push(`<line x1="${snapGuideX.toFixed(1)}" y1="${hY2 + hH2}" x2="${snapGuideX.toFixed(1)}" y2="${gridBottomY}" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="3,3" />`);
-    parts.push(`<circle cx="${snapGuideX.toFixed(1)}" cy="${(hY2 + hH2).toFixed(1)}" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2" />`);
+    parts.push(`<line x1="${snapGuideX.toFixed(1)}" y1="${hY2 + hH2}" x2="${snapGuideX.toFixed(1)}" y2="${gridBottomY}" stroke="${snapCol}" stroke-width="1.5" stroke-dasharray="3,3" />`);
+    parts.push(`<circle cx="${snapGuideX.toFixed(1)}" cy="${(hY2 + hH2).toFixed(1)}" r="3.5" fill="${snapCol}" stroke="${escapeXml(theme.canvasBg)}" stroke-width="1.2" />`);
     parts.push(`</g>`);
   }
 
@@ -699,14 +755,14 @@ export function renderTimeline(options = {}) {
       <g class="legend-layer">
         <title>Click to edit legend descriptions</title>
         <rect class="legend-hit-bg" x="${(legX - 10).toFixed(1)}" y="${(legY - 6).toFixed(1)}" width="${(totalLegW + 20).toFixed(1)}" height="30" rx="6" fill="transparent" stroke="transparent" stroke-width="1" />
-        <rect x="${x1.toFixed(1)}" y="${legY}" width="18" height="18" rx="4" fill="url(#hatch-legend)" stroke="#94a3b8" stroke-width="1" filter="url(#bar-shadow)" />
-        <text x="${(x1 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="#334155" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lHatched)}</text>
-        <rect x="${x2.toFixed(1)}" y="${legY}" width="18" height="18" rx="4" fill="#94a3b8" filter="url(#bar-shadow)" />
-        <text x="${(x2 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="#334155" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lNormal)}</text>
+        <rect x="${x1.toFixed(1)}" y="${legY}" width="18" height="18" rx="4" fill="url(#hatch-legend)" stroke="${escapeXml(theme.textMuted)}" stroke-width="1"${barFilterAttr} />
+        <text x="${(x1 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lHatched)}</text>
+        <rect x="${x2.toFixed(1)}" y="${legY}" width="18" height="18" rx="4" fill="${escapeXml(theme.textMuted)}"${barFilterAttr} />
+        <text x="${(x2 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lNormal)}</text>
         <g transform="translate(${x3.toFixed(1)}, ${legY - 1}) scale(0.8)">
           <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="#d97706" />
         </g>
-        <text x="${(x3 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="#334155" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lMilestone)}</text>
+        <text x="${(x3 + 26).toFixed(1)}" y="${legY + 10}" dominant-baseline="middle" fill="${escapeXml(theme.textPrimary)}" font-family="${SVG_FONT_FAMILY}" font-size="12" font-weight="500">${escapeXml(lMilestone)}</text>
       </g>
     `);
   }

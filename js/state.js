@@ -1,5 +1,5 @@
-import { CURATED_COLORS, LOCALES, MAX_UNDO, SCHEMA_VERSION, STORAGE_KEY } from './constants.js';
-import { addDays, decodeStateFromHash, diffDays, parseDate, sanitizeColor, sanitizeDate, sanitizeId } from './utils.js';
+import { COLOR_THEMES, CURATED_COLORS, DEFAULT_APPEARANCE, LOCALES, MAX_UNDO, SCHEMA_VERSION, STORAGE_KEY } from './constants.js';
+import { addDays, decodeStateFromHash, deriveCustomThemeTokens, diffDays, parseDate, sanitizeColor, sanitizeDate, sanitizeId } from './utils.js';
 
 let state = null;
 const undoStack = [];
@@ -48,6 +48,7 @@ export function createDemoState() {
     showDependencies: false,
     showLegend: true,
     legendLabels: { ...LOCALES.en.legend },
+    appearance: { ...DEFAULT_APPEARANCE },
     teams: [
       { id: 't_prod', name: 'Product & UX', color: '#2563eb' },
       { id: 't_eng', name: 'Engineering', color: '#ea580c' },
@@ -177,6 +178,7 @@ export function createStarterState({ title, rangeStart, rangeEnd, teamNames, fir
     showDependencies: false,
     showLegend: true,
     legendLabels: { ...LOCALES.en.legend },
+    appearance: { ...DEFAULT_APPEARANCE },
     teams,
     tasks: [
       {
@@ -296,6 +298,19 @@ export function normalizeState(obj) {
     };
   });
 
+  const validThemes = ['corporate-blue', 'modern-indigo', 'executive-slate', 'forest-sage', 'dark-slide', 'custom'];
+  const validBarShapes = ['chevron', 'pill', 'rect'];
+  const validLaneStyles = ['wire', 'tinted', 'alternating', 'card'];
+  const validFinishes = ['shadow', 'flat'];
+  const rawApp = obj.appearance && typeof obj.appearance === 'object' ? obj.appearance : {};
+  const customTheme = rawApp.customTheme && typeof rawApp.customTheme === 'object'
+    ? deriveCustomThemeTokens(rawApp.customTheme)
+    : null;
+  let themeId = validThemes.includes(rawApp.themeId) ? rawApp.themeId : DEFAULT_APPEARANCE.themeId;
+  if (themeId === 'custom' && !customTheme) {
+    themeId = DEFAULT_APPEARANCE.themeId;
+  }
+
   return {
     schemaVersion: SCHEMA_VERSION,
     locale,
@@ -314,9 +329,35 @@ export function normalizeState(obj) {
       milestone: typeof obj.legendLabels?.milestone === 'string' && obj.legendLabels.milestone.trim()
         ? obj.legendLabels.milestone.trim() : loc.legend.milestone
     },
+    appearance: {
+      themeId,
+      barShape: validBarShapes.includes(rawApp.barShape) ? rawApp.barShape : DEFAULT_APPEARANCE.barShape,
+      laneStyle: validLaneStyles.includes(rawApp.laneStyle) ? rawApp.laneStyle : DEFAULT_APPEARANCE.laneStyle,
+      finish: validFinishes.includes(rawApp.finish) ? rawApp.finish : DEFAULT_APPEARANCE.finish,
+      customTheme
+    },
     teams,
     tasks
   };
+}
+
+export function getActiveTheme(targetState = state) {
+  const appearance = targetState?.appearance || DEFAULT_APPEARANCE;
+  if (appearance.themeId === 'custom' && appearance.customTheme) {
+    return appearance.customTheme;
+  }
+  return COLOR_THEMES[appearance.themeId] || COLOR_THEMES['corporate-blue'];
+}
+
+export function applyThemePaletteToTeams() {
+  if (!state || !Array.isArray(state.teams)) return;
+  const theme = getActiveTheme(state);
+  const palette = Array.isArray(theme.teamPalette) && theme.teamPalette.length > 0
+    ? theme.teamPalette
+    : CURATED_COLORS;
+  state.teams.forEach((team, idx) => {
+    team.color = sanitizeColor(palette[idx % palette.length], team.color);
+  });
 }
 
 export function saveState() {

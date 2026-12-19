@@ -1,4 +1,4 @@
-import { DAY_MS, SVG_FONT_FAMILY } from './constants.js';
+import { CURATED_COLORS, DAY_MS, SVG_FONT_FAMILY } from './constants.js';
 
 // =========================================================================
 // DATE UTILITIES (UTC-safe YYYY-MM-DD math)
@@ -68,13 +68,52 @@ export function getISOWeek(date) {
 // =========================================================================
 // COLOR, SANITIZATION & TEXT MEASUREMENT
 // =========================================================================
-export function getContrastTextColor(hex) {
-  const clean = hex.replace('#', '');
+export function getColorLuminance(hex) {
+  const clean = String(hex || '#000000').replace('#', '');
   const r = parseInt(clean.substring(0, 2), 16) || 0;
   const g = parseInt(clean.substring(2, 4), 16) || 0;
   const b = parseInt(clean.substring(4, 6), 16) || 0;
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? '#1e293b' : '#ffffff';
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+export function isDarkColor(hex) {
+  return getColorLuminance(hex) < 0.45;
+}
+
+export function getContrastTextColor(hex) {
+  return getColorLuminance(hex) > 0.62 ? '#1e293b' : '#ffffff';
+}
+
+export function deriveCustomThemeTokens(partial = {}) {
+  const canvasBg = sanitizeColor(partial.canvasBg, '#ffffff');
+  const headerTier1Bg = sanitizeColor(partial.headerTier1Bg, '#3b6cc4');
+  const headerTier2Bg = sanitizeColor(partial.headerTier2Bg, '#d9e2f3');
+  const todayColor = sanitizeColor(partial.todayColor, '#ef4444');
+  const dark = isDarkColor(canvasBg);
+
+  const rawPalette = Array.isArray(partial.teamPalette) ? partial.teamPalette : [];
+  const teamPalette = [];
+  for (let i = 0; i < 6; i++) {
+    teamPalette.push(sanitizeColor(rawPalette[i], CURATED_COLORS[i % CURATED_COLORS.length]));
+  }
+
+  return {
+    id: 'custom',
+    name: typeof partial.name === 'string' && partial.name.trim() ? partial.name.trim() : 'Custom',
+    canvasBg,
+    headerTier1Bg,
+    headerTier1Text: getContrastTextColor(headerTier1Bg),
+    headerTier2Bg,
+    headerTier2Text: getContrastTextColor(headerTier2Bg),
+    gridLine: dark ? '#334155' : '#cbd5e1',
+    textPrimary: dark ? '#f8fafc' : '#0f172a',
+    textMuted: dark ? '#94a3b8' : '#64748b',
+    trackBg: dark ? '#1e293b' : '#f8fafc',
+    trackBorder: dark ? '#334155' : '#e2e8f0',
+    todayColor,
+    hatchStroke: dark ? canvasBg : '#ffffff',
+    teamPalette
+  };
 }
 
 export function escapeXml(str) {

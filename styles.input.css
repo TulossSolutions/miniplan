@@ -55,6 +55,6 @@ body {
   cursor: pointer;
 }
 .legend-layer:hover .legend-hit-bg {
-  fill: #f8fafc;
-  stroke: #cbd5e1;
+  fill: rgba(148, 163, 184, 0.14);
+  stroke: rgba(148, 163, 184, 0.4);
 }

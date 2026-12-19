@@ -1,5 +1,5 @@
 import { LAYOUT } from './constants.js';
-import { getState, normalizeState, pushUndo, setState, validateState } from './state.js';
+import { getActiveTheme, getState, normalizeState, pushUndo, setState, validateState } from './state.js';
 import { encodeStateForHash, trackEvent } from './utils.js';
 
 export function getSafeFilename(ext) {
@@ -169,7 +169,7 @@ export function exportPng(showToast) {
     canvas.width = w * scale;
     canvas.height = h * scale;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = getActiveTheme(state).canvasBg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.scale(scale, scale);
     ctx.drawImage(img, 0, 0, w, h);

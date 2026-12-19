@@ -48,6 +48,11 @@
             <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span class="hidden sm:inline">Teams</span>
           </button>
+
+          <button id="btn-open-theme" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition" title="Color Themes & Design Templates">
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
+            <span class="hidden sm:inline">Theme</span>
+          </button>
         </div>
 
         <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
@@ -164,6 +169,10 @@
       <span>Drag bars or milestones to shift dates (dependents auto-shift)</span>
       <span>•</span>
       <span>Drop any exported <code>.png</code>, <code>.svg</code>, or <code>.json</code> anywhere to restore</span>
+      <span>•</span>
+      <a href="https://github.com/TulossSolutions/miniplan/releases" target="_blank" rel="noopener" class="hover:text-slate-600 underline underline-offset-2 transition">v1.2 Changelog</a>
+      <span>•</span>
+      <a href="https://github.com/TulossSolutions/miniplan" target="_blank" rel="noopener" class="hover:text-slate-600 underline underline-offset-2 transition">GitHub ↗</a>
     </div>
   </main>
 
@@ -467,6 +476,120 @@
         <!-- Curated Palette -->
         <div class="flex items-center gap-1.5 flex-wrap" id="palette-swatches"></div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== THEME & DESIGN TEMPLATES DRAWER ==================== -->
+  <div id="theme-drawer" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 flex justify-end">
+    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">Themes &amp; Design Templates</h2>
+          <p class="text-xs text-slate-500">Customize canvas colors, bar shapes, and swimlane styles.</p>
+        </div>
+        <button id="btn-close-theme" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-6 text-xs">
+        <!-- 1. Design Templates -->
+        <section class="space-y-2.5">
+          <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Design Templates</h3>
+          <div id="template-cards-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </section>
+
+        <!-- 2. Customize Style (Mix & Match) -->
+        <section class="space-y-3">
+          <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Customize Style</h3>
+
+          <div>
+            <div class="text-[11px] font-semibold text-slate-600 mb-1.5">Bar Shape</div>
+            <div class="grid grid-cols-3 bg-slate-100 p-0.5 rounded-lg border border-slate-200" id="ctrl-bar-shape">
+              <button type="button" data-bar-shape="chevron" class="style-seg-btn py-1.5 rounded-md font-medium transition">Chevron</button>
+              <button type="button" data-bar-shape="pill" class="style-seg-btn py-1.5 rounded-md font-medium transition">Pill</button>
+              <button type="button" data-bar-shape="rect" class="style-seg-btn py-1.5 rounded-md font-medium transition">Rect</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-semibold text-slate-600 mb-1.5">Swimlane Style</div>
+            <div class="grid grid-cols-4 bg-slate-100 p-0.5 rounded-lg border border-slate-200" id="ctrl-lane-style">
+              <button type="button" data-lane-style="wire" class="style-seg-btn py-1.5 rounded-md font-medium transition">Wire</button>
+              <button type="button" data-lane-style="tinted" class="style-seg-btn py-1.5 rounded-md font-medium transition">Tinted</button>
+              <button type="button" data-lane-style="alternating" class="style-seg-btn py-1.5 rounded-md font-medium transition">Alt</button>
+              <button type="button" data-lane-style="card" class="style-seg-btn py-1.5 rounded-md font-medium transition">Card</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-semibold text-slate-600 mb-1.5">Finish</div>
+            <div class="grid grid-cols-2 bg-slate-100 p-0.5 rounded-lg border border-slate-200" id="ctrl-finish">
+              <button type="button" data-finish="shadow" class="style-seg-btn py-1.5 rounded-md font-medium transition">Shadow</button>
+              <button type="button" data-finish="flat" class="style-seg-btn py-1.5 rounded-md font-medium transition">Flat</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Color Themes (5 presets + 1 custom slot) -->
+        <section class="space-y-2.5">
+          <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Color Themes</h3>
+          <div id="theme-cards-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </section>
+
+        <!-- 4. Collapsible Custom Palette Editor -->
+        <section id="custom-theme-editor" class="hidden bg-white rounded-xl p-4 border border-blue-200 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-800">Custom Palette Editor</h4>
+            <button type="button" id="btn-close-custom-editor" class="text-[11px] font-semibold text-blue-600 hover:text-blue-700">Done</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/70">
+              <input id="custom-canvas-bg" type="color" class="w-7 h-7 rounded border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0" />
+              <span class="text-[11px] font-medium text-slate-700">Canvas BG</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/70">
+              <input id="custom-tier1-bg" type="color" class="w-7 h-7 rounded border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0" />
+              <span class="text-[11px] font-medium text-slate-700">Tier 1 Header</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/70">
+              <input id="custom-tier2-bg" type="color" class="w-7 h-7 rounded border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0" />
+              <span class="text-[11px] font-medium text-slate-700">Tier 2 Header</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/70">
+              <input id="custom-today-color" type="color" class="w-7 h-7 rounded border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0" />
+              <span class="text-[11px] font-medium text-slate-700">Today Marker</span>
+            </label>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-semibold text-slate-600 mb-1.5">Team Palette (6 colors)</div>
+            <div id="custom-team-palette" class="grid grid-cols-6 gap-2"></div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+            <span class="text-[10px] text-slate-400">Text &amp; grid colors auto-adjust for contrast.</span>
+            <button type="button" id="btn-reset-custom-theme" class="text-[11px] font-semibold text-red-600 hover:text-red-700">Clear Custom</button>
+          </div>
+        </section>
+
+        <!-- Dark-team Contrast Alert -->
+        <div id="theme-contrast-warning" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-800 leading-snug">
+          Dark team colors detected on a dark canvas. Click <strong>Apply theme palette to teams</strong> below for sharper contrast.
+        </div>
+
+        <!-- 5. Team Palette Action -->
+        <section class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 space-y-2.5">
+          <button type="button" id="btn-apply-theme-teams" class="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-sm transition">
+            Apply theme palette to teams
+          </button>
+          <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+            <input id="chk-auto-apply-palette" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>Auto-apply palette when switching themes</span>
+          </label>
+        </section>
+      </div>
     </div>
   </div>
 

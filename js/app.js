@@ -1,12 +1,14 @@
-import { CURATED_COLORS, DAY_MS, LAYOUT, LOCALES, ONBOARDING_KEY } from './constants.js';
+import { COLOR_THEMES, CURATED_COLORS, DAY_MS, DEFAULT_APPEARANCE, DESIGN_TEMPLATES, LAYOUT, LOCALES, ONBOARDING_KEY } from './constants.js';
 import { copyShareLink, exportJson, exportPng, exportSvg, handleImportedFile } from './io.js';
 import { collectSnapTargets, currentGeometry, dateToX, renderTimeline, xToDateStr } from './renderer.js';
 import {
+  applyThemePaletteToTeams,
   canUndo,
   cascadeDependencies,
   cloneState,
   createDemoState,
   createStarterState,
+  getActiveTheme,
   getState,
   loadInitialState,
   popUndo,
@@ -17,7 +19,20 @@ import {
   toggleLocale,
   wouldCreateCycle
 } from './state.js';
-import { addDays, addDuration, diffDays, escapeXml, formatDate, parseDate, sanitizeColor, stepByInterval, trackEvent } from './utils.js';
+import {
+  addDays,
+  addDuration,
+  deriveCustomThemeTokens,
+  diffDays,
+  escapeXml,
+  formatDate,
+  getColorLuminance,
+  isDarkColor,
+  parseDate,
+  sanitizeColor,
+  stepByInterval,
+  trackEvent
+} from './utils.js';
 
 function updateUndoButton() {
   document.getElementById('btn-undo').disabled = !canUndo();
@@ -55,6 +70,62 @@ function syncToolbarUI() {
   localeBtn.title = activeLocale === 'FR'
     ? 'Canvas language: French (click to switch to English)'
     : 'Canvas language: English (click to switch to French)';
+
+  syncCanvasAndSwatches();
+  const td = document.getElementById('theme-drawer');
+  if (td && !td.classList.contains('hidden')) {
+    syncThemeDrawerUI();
+  }
+}
+
+let lastSwatchesKey = '';
+
+function getActivePaletteList() {
+  const theme = getActiveTheme();
+  return Array.isArray(theme.teamPalette) && theme.teamPalette.length > 0
+    ? theme.teamPalette
+    : CURATED_COLORS;
+}
+
+function syncCanvasAndSwatches() {
+  const theme = getActiveTheme();
+  const canvasCard = document.getElementById('canvas-card');
+  if (canvasCard) {
+    canvasCard.style.backgroundColor = theme.canvasBg;
+    canvasCard.style.borderColor = isDarkColor(theme.canvasBg) ? theme.gridLine : '';
+  }
+
+  const palette = getActivePaletteList();
+  const key = palette.join(',');
+  if (key === lastSwatchesKey) return;
+  lastSwatchesKey = key;
+
+  const teamSwatchesEl = document.getElementById('palette-swatches');
+  if (teamSwatchesEl) {
+    teamSwatchesEl.innerHTML = palette.map(c =>
+      `<button type="button" data-swatch="${escapeXml(c)}" class="w-5 h-5 rounded-full border border-black/10 hover:scale-110 transition" style="background:${escapeXml(c)}" title="${escapeXml(c)}"></button>`
+    ).join('');
+    teamSwatchesEl.querySelectorAll('[data-swatch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('new-team-color').value = btn.dataset.swatch;
+      });
+    });
+  }
+
+  const msSwatchesEl = document.getElementById('milestone-palette-swatches');
+  if (msSwatchesEl) {
+    msSwatchesEl.innerHTML = palette.map(c =>
+      `<button type="button" data-ms-swatch="${escapeXml(c)}" class="w-5 h-5 rounded-full border border-black/10 hover:scale-110 transition" style="background:${escapeXml(c)}" title="${escapeXml(c)}"></button>`
+    ).join('');
+    msSwatchesEl.querySelectorAll('[data-ms-swatch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (document.getElementById('task-team').value) return;
+        document.getElementById('milestone-color').value = btn.dataset.msSwatch;
+        syncMilestoneSwatchHighlight();
+      });
+    });
+    syncMilestoneSwatchHighlight();
+  }
 }
 
 function render(options = {}) {
@@ -476,17 +547,6 @@ function updateMilestoneColorState() {
   syncMilestoneSwatchHighlight();
 }
 
-const msSwatchesEl = document.getElementById('milestone-palette-swatches');
-msSwatchesEl.innerHTML = CURATED_COLORS.map(c =>
-  `<button type="button" data-ms-swatch="${c}" class="w-5 h-5 rounded-full border border-black/10 hover:scale-110 transition" style="background:${c}" title="${c}"></button>`
-).join('');
-msSwatchesEl.querySelectorAll('[data-ms-swatch]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (document.getElementById('task-team').value) return;
-    document.getElementById('milestone-color').value = btn.dataset.msSwatch;
-    syncMilestoneSwatchHighlight();
-  });
-});
 document.getElementById('milestone-color').addEventListener('input', syncMilestoneSwatchHighlight);
 
 function setModalItemType(type, isEdit) {
@@ -949,16 +1009,6 @@ function renderTeamsList() {
   });
 }
 
-const swatchesEl = document.getElementById('palette-swatches');
-swatchesEl.innerHTML = CURATED_COLORS.map(c =>
-  `<button type="button" data-swatch="${c}" class="w-5 h-5 rounded-full border border-black/10 hover:scale-110 transition" style="background:${c}"></button>`
-).join('');
-swatchesEl.querySelectorAll('[data-swatch]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.getElementById('new-team-color').value = btn.dataset.swatch;
-  });
-});
-
 document.getElementById('btn-manage-teams').addEventListener('click', () => {
   renderTeamsList();
   teamsDrawer.classList.remove('hidden');
@@ -984,7 +1034,8 @@ document.getElementById('add-team-form').addEventListener('submit', (e) => {
     color: colorInp.value
   });
   nameInp.value = '';
-  colorInp.value = CURATED_COLORS[state.teams.length % CURATED_COLORS.length];
+  const palette = getActivePaletteList();
+  colorInp.value = palette[state.teams.length % palette.length];
   renderTeamsList();
   render();
   trackEvent('team_added');
@@ -1022,25 +1073,37 @@ document.querySelectorAll('.scale-btn').forEach(btn => {
   });
 });
 
+function isReasonableDateStr(val) {
+  if (typeof val !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const year = Number(val.slice(0, 4));
+  return year >= 1900 && year <= 2100;
+}
+
 document.getElementById('range-start').addEventListener('change', (e) => {
-  if (!e.target.value) return;
+  const nextStart = e.target.value;
+  if (!isReasonableDateStr(nextStart)) return;
   const state = getState();
-  pushUndo();
-  state.rangeStart = e.target.value;
-  if (parseDate(state.rangeEnd) <= parseDate(state.rangeStart)) {
-    state.rangeEnd = addDays(state.rangeStart, 30);
+  if (parseDate(nextStart) >= parseDate(state.rangeEnd)) {
+    e.target.value = state.rangeStart;
+    showToast('Start date must be before end date', true);
+    return;
   }
+  pushUndo();
+  state.rangeStart = nextStart;
   render();
 });
 
 document.getElementById('range-end').addEventListener('change', (e) => {
-  if (!e.target.value) return;
+  const nextEnd = e.target.value;
+  if (!isReasonableDateStr(nextEnd)) return;
   const state = getState();
-  pushUndo();
-  state.rangeEnd = e.target.value;
-  if (parseDate(state.rangeEnd) <= parseDate(state.rangeStart)) {
-    state.rangeStart = addDays(state.rangeEnd, -30);
+  if (parseDate(nextEnd) <= parseDate(state.rangeStart)) {
+    e.target.value = state.rangeEnd;
+    showToast('End date must be after start date', true);
+    return;
   }
+  pushUndo();
+  state.rangeEnd = nextEnd;
   render();
 });
 
@@ -1234,6 +1297,10 @@ window.addEventListener('keydown', (e) => {
       teamsDrawer.classList.add('hidden');
       return;
     }
+    if (!themeDrawer.classList.contains('hidden')) {
+      themeDrawer.classList.add('hidden');
+      return;
+    }
     ioDropdown.classList.add('hidden');
     return;
   }
@@ -1303,6 +1370,322 @@ window.addEventListener('drop', (e) => {
   if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
     handleImportedFile(e.dataTransfer.files[0], { onUpdated: render, showToast });
   }
+});
+
+// =========================================================================
+// THEME & DESIGN TEMPLATES DRAWER LOGIC
+// =========================================================================
+const themeDrawer = document.getElementById('theme-drawer');
+const customEditorEl = document.getElementById('custom-theme-editor');
+
+function getAppearance(s = getState()) {
+  if (!s.appearance || typeof s.appearance !== 'object') {
+    s.appearance = { ...DEFAULT_APPEARANCE };
+  }
+  return s.appearance;
+}
+
+function renderTemplateCards() {
+  const grid = document.getElementById('template-cards-grid');
+  const app = getAppearance();
+  grid.innerHTML = DESIGN_TEMPLATES.map(tpl => {
+    const active = app.barShape === tpl.barShape && app.laneStyle === tpl.laneStyle && app.finish === tpl.finish;
+    return `
+      <button type="button" data-template-id="${tpl.id}" class="text-left p-2.5 rounded-xl border transition ${
+        active
+          ? 'border-blue-600 bg-blue-50/70 ring-1 ring-blue-500/30'
+          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+      }">
+        <div class="text-[11px] font-bold text-slate-800">${escapeXml(tpl.name)}</div>
+        <div class="text-[10px] text-slate-500 mt-0.5 leading-snug">${escapeXml(tpl.desc)}</div>
+      </button>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('[data-template-id]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tpl = DESIGN_TEMPLATES.find(t => t.id === btn.dataset.templateId);
+      if (!tpl) return;
+      pushUndo();
+      const a = getAppearance();
+      a.barShape = tpl.barShape;
+      a.laneStyle = tpl.laneStyle;
+      a.finish = tpl.finish;
+      render();
+      trackEvent('template_changed', { template: tpl.id });
+    });
+  });
+}
+
+function syncStyleSegmentedControls() {
+  const app = getAppearance();
+  const applyActive = (selector, attr, val) => {
+    document.querySelectorAll(selector).forEach(btn => {
+      const active = btn.dataset[attr] === val;
+      btn.className = `style-seg-btn py-1.5 rounded-md font-medium transition ${
+        active ? 'bg-white text-blue-600 shadow-sm font-semibold' : 'text-slate-600 hover:text-slate-900'
+      }`;
+    });
+  };
+  applyActive('[data-bar-shape]', 'barShape', app.barShape);
+  applyActive('[data-lane-style]', 'laneStyle', app.laneStyle);
+  applyActive('[data-finish]', 'finish', app.finish);
+}
+
+function renderThemeCards() {
+  const grid = document.getElementById('theme-cards-grid');
+  const app = getAppearance();
+  const cards = Object.values(COLOR_THEMES).map(t => {
+    const active = app.themeId === t.id;
+    const dots = t.teamPalette.slice(0, 5).map(c =>
+      `<span class="w-3 h-3 rounded-full border border-black/10" style="background:${escapeXml(c)}"></span>`
+    ).join('');
+    return `
+      <button type="button" data-theme-id="${t.id}" class="text-left p-2.5 rounded-xl border transition ${
+        active
+          ? 'border-blue-600 bg-blue-50/60 ring-1 ring-blue-500/30'
+          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+      }">
+        <div class="h-6 rounded-md overflow-hidden border border-black/10 flex flex-col mb-1.5" style="background:${escapeXml(t.canvasBg)}">
+          <div class="h-2" style="background:${escapeXml(t.headerTier1Bg)}"></div>
+          <div class="h-1.5" style="background:${escapeXml(t.headerTier2Bg)}"></div>
+        </div>
+        <div class="text-[11px] font-bold text-slate-800 truncate">${escapeXml(t.name)}</div>
+        <div class="flex items-center gap-1 mt-1">${dots}</div>
+      </button>
+    `;
+  });
+
+  if (app.customTheme) {
+    const ct = app.customTheme;
+    const active = app.themeId === 'custom';
+    const dots = ct.teamPalette.slice(0, 5).map(c =>
+      `<span class="w-3 h-3 rounded-full border border-black/10" style="background:${escapeXml(c)}"></span>`
+    ).join('');
+    cards.push(`
+      <div class="relative rounded-xl border transition ${
+        active
+          ? 'border-blue-600 bg-blue-50/60 ring-1 ring-blue-500/30'
+          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+      }">
+        <button type="button" data-theme-id="custom" class="w-full text-left p-2.5">
+          <div class="h-6 rounded-md overflow-hidden border border-black/10 flex flex-col mb-1.5" style="background:${escapeXml(ct.canvasBg)}">
+            <div class="h-2" style="background:${escapeXml(ct.headerTier1Bg)}"></div>
+            <div class="h-1.5" style="background:${escapeXml(ct.headerTier2Bg)}"></div>
+          </div>
+          <div class="text-[11px] font-bold text-slate-800 pr-5 truncate">Custom Palette</div>
+          <div class="flex items-center gap-1 mt-1">${dots}</div>
+        </button>
+        <button type="button" id="btn-edit-custom-theme" class="absolute top-2 right-2 p-1 rounded-md bg-white/90 hover:bg-white text-slate-500 hover:text-slate-800 border border-slate-200 shadow-sm transition" title="Edit Custom Palette">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+        </button>
+      </div>
+    `);
+  } else {
+    cards.push(`
+      <button type="button" id="btn-create-custom-theme" class="text-center p-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-100 hover:border-blue-400 flex flex-col items-center justify-center gap-1 transition">
+        <span class="w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-500 flex items-center justify-center text-sm font-bold leading-none">+</span>
+        <span class="text-[11px] font-semibold text-slate-700">Custom Palette</span>
+        <span class="text-[10px] text-slate-400">Create your own</span>
+      </button>
+    `);
+  }
+
+  grid.innerHTML = cards.join('');
+
+  grid.querySelectorAll('[data-theme-id]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const themeId = btn.dataset.themeId;
+      pushUndo();
+      const a = getAppearance();
+      a.themeId = themeId;
+      if (document.getElementById('chk-auto-apply-palette').checked) {
+        applyThemePaletteToTeams();
+      }
+      render();
+      trackEvent('theme_changed', { themeId });
+    });
+  });
+
+  const createBtn = document.getElementById('btn-create-custom-theme');
+  if (createBtn) {
+    createBtn.addEventListener('click', () => {
+      pushUndo();
+      const base = getActiveTheme();
+      const a = getAppearance();
+      a.customTheme = deriveCustomThemeTokens({
+        name: 'Custom',
+        canvasBg: base.canvasBg,
+        headerTier1Bg: base.headerTier1Bg,
+        headerTier2Bg: base.headerTier2Bg,
+        todayColor: base.todayColor,
+        teamPalette: [...base.teamPalette]
+      });
+      a.themeId = 'custom';
+      syncCustomThemeEditorInputs();
+      customEditorEl.classList.remove('hidden');
+      render();
+      trackEvent('custom_theme_saved', { action: 'create' });
+    });
+  }
+
+  const editBtn = document.getElementById('btn-edit-custom-theme');
+  if (editBtn) {
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const a = getAppearance();
+      a.themeId = 'custom';
+      syncCustomThemeEditorInputs();
+      customEditorEl.classList.remove('hidden');
+      render();
+    });
+  }
+}
+
+function syncCustomThemeEditorInputs() {
+  const ct = getAppearance().customTheme;
+  if (!ct) return;
+  document.getElementById('custom-canvas-bg').value = ct.canvasBg;
+  document.getElementById('custom-tier1-bg').value = ct.headerTier1Bg;
+  document.getElementById('custom-tier2-bg').value = ct.headerTier2Bg;
+  document.getElementById('custom-today-color').value = ct.todayColor;
+
+  const wrap = document.getElementById('custom-team-palette');
+  wrap.innerHTML = ct.teamPalette.map((col, idx) =>
+    `<input type="color" value="${escapeXml(col)}" data-custom-swatch="${idx}" class="w-full h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white" title="Team swatch ${idx + 1}" />`
+  ).join('');
+
+  wrap.querySelectorAll('[data-custom-swatch]').forEach(inp => {
+    bindUndoSafeCustomPicker(inp, (val) => {
+      const idx = Number(inp.dataset.customSwatch);
+      const a = getAppearance();
+      if (!a.customTheme) return;
+      const nextPalette = [...a.customTheme.teamPalette];
+      nextPalette[idx] = sanitizeColor(val, nextPalette[idx]);
+      a.customTheme = deriveCustomThemeTokens({ ...a.customTheme, teamPalette: nextPalette });
+      a.themeId = 'custom';
+    });
+  });
+}
+
+function bindUndoSafeCustomPicker(inputEl, applyChange) {
+  let pendingSnapshot = null;
+  const capture = () => {
+    if (!pendingSnapshot) pendingSnapshot = cloneState(getState());
+  };
+  inputEl.addEventListener('pointerdown', capture);
+  inputEl.addEventListener('focus', capture);
+  inputEl.addEventListener('input', (e) => {
+    if (pendingSnapshot) {
+      pushUndoSnapshot(pendingSnapshot);
+      updateUndoButton();
+      pendingSnapshot = null;
+    }
+    applyChange(e.target.value);
+    render({ save: false, syncToolbar: true });
+  });
+  inputEl.addEventListener('change', () => {
+    pendingSnapshot = null;
+    saveState();
+    trackEvent('custom_theme_saved', { action: 'edit' });
+  });
+}
+
+function syncThemeContrastWarning() {
+  const warningEl = document.getElementById('theme-contrast-warning');
+  const theme = getActiveTheme();
+  const canvasLum = getColorLuminance(theme.canvasBg);
+  const darkCanvas = isDarkColor(theme.canvasBg);
+  const hasLowContrastTeam = darkCanvas && getState().teams.some(t => Math.abs(getColorLuminance(t.color) - canvasLum) < 0.12);
+  warningEl.classList.toggle('hidden', !hasLowContrastTeam);
+}
+
+function syncThemeDrawerUI() {
+  renderTemplateCards();
+  syncStyleSegmentedControls();
+  renderThemeCards();
+  syncThemeContrastWarning();
+  if (!getAppearance().customTheme) {
+    customEditorEl.classList.add('hidden');
+  }
+}
+
+document.querySelectorAll('[data-bar-shape]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    pushUndo();
+    getAppearance().barShape = btn.dataset.barShape;
+    render();
+    trackEvent('template_changed', { barShape: btn.dataset.barShape });
+  });
+});
+
+document.querySelectorAll('[data-lane-style]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    pushUndo();
+    getAppearance().laneStyle = btn.dataset.laneStyle;
+    render();
+    trackEvent('template_changed', { laneStyle: btn.dataset.laneStyle });
+  });
+});
+
+document.querySelectorAll('[data-finish]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    pushUndo();
+    getAppearance().finish = btn.dataset.finish;
+    render();
+    trackEvent('template_changed', { finish: btn.dataset.finish });
+  });
+});
+
+[
+  ['custom-canvas-bg', 'canvasBg'],
+  ['custom-tier1-bg', 'headerTier1Bg'],
+  ['custom-tier2-bg', 'headerTier2Bg'],
+  ['custom-today-color', 'todayColor']
+].forEach(([id, key]) => {
+  const el = document.getElementById(id);
+  bindUndoSafeCustomPicker(el, (val) => {
+    const a = getAppearance();
+    if (!a.customTheme) return;
+    a.customTheme = deriveCustomThemeTokens({ ...a.customTheme, [key]: val });
+    a.themeId = 'custom';
+  });
+});
+
+document.getElementById('btn-close-custom-editor').addEventListener('click', () => {
+  customEditorEl.classList.add('hidden');
+});
+
+document.getElementById('btn-reset-custom-theme').addEventListener('click', () => {
+  pushUndo();
+  const a = getAppearance();
+  a.customTheme = null;
+  a.themeId = DEFAULT_APPEARANCE.themeId;
+  customEditorEl.classList.add('hidden');
+  render();
+  showToast('Custom palette cleared');
+});
+
+document.getElementById('btn-apply-theme-teams').addEventListener('click', () => {
+  pushUndo();
+  applyThemePaletteToTeams();
+  if (!teamsDrawer.classList.contains('hidden')) {
+    renderTeamsList();
+  }
+  render();
+  trackEvent('theme_palette_applied', { themeId: getAppearance().themeId });
+  showToast('Applied theme palette to teams');
+});
+
+document.getElementById('btn-open-theme').addEventListener('click', () => {
+  syncThemeDrawerUI();
+  themeDrawer.classList.remove('hidden');
+});
+document.getElementById('btn-close-theme').addEventListener('click', () => {
+  themeDrawer.classList.add('hidden');
+});
+themeDrawer.addEventListener('click', (e) => {
+  if (e.target === themeDrawer) themeDrawer.classList.add('hidden');
 });
 
 // =========================================================================
